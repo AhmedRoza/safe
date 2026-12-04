@@ -1,0 +1,6 @@
+target/
+SafeData/
+SafeData.bak-*
+*.zip
+shots/
+.vault/

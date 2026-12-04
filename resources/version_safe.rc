@@ -1,0 +1,28 @@
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 2027,0,0,0
+ PRODUCTVERSION 2027,0,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Ahmed Roza"
+            VALUE "FileDescription", "Safe - Windows folder lock (tray app)"
+            VALUE "FileVersion", "2027.0.0.0"
+            VALUE "InternalName", "Safe"
+            VALUE "LegalCopyright", "(c) 2027 Ahmed Roza"
+            VALUE "OriginalFilename", "Safe.exe"
+            VALUE "ProductName", "Safe"
+            VALUE "ProductVersion", "2027.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
