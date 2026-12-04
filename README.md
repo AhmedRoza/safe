@@ -5,7 +5,7 @@ Password-locked Windows folders: a tiny portable tray app that blocks access to 
 
 الإصدار / Version: **2027.0.0.0**
 
-![Safe](docs/banner-top.png)
+![Safe](docs/banner-top.webp)
 
 ---
 
@@ -19,7 +19,7 @@ Safe تطبيق صغير جدًا بيقعد جنب الساعة في ويندو
 
 ## المميزات
 
-![Safe features](docs/banner-features.png)
+![Safe features](docs/banner-features.webp)
 
 - **قفل بأي عدد من الفولدرات** — اسحب الفولدر على النافذة أو الصق مساره.
 - **باسورد أساسي + باسورد لكل فولدر** (اختياري)، وكود استرجاع `RK-XXXX-XXXX` لو نسيت.
@@ -131,7 +131,7 @@ cargo build --release
 
 ---
 
-![Safe](docs/banner-bottom.png)
+![Safe](docs/banner-bottom.webp)
 
 ## الترخيص
 
