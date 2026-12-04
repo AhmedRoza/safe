@@ -1,140 +1,139 @@
 # Safe
 
-**قفل فولدرات ويندوز بالباسورد — أيقونة جنب الساعة، بورتابل، عربي.**
-Password-locked Windows folders: a tiny portable tray app that blocks access to the folders you choose.
+**Password-locked folders for Windows: a tiny portable tray app that blocks access to the folders you choose, with an Arabic interface.**
 
-الإصدار / Version: **2027.0.0.0**
+Version: **2027.0.0.0**
 
 ![Safe](docs/banner-top.webp)
 
 ---
 
-## نبذة
+## About
 
-Safe تطبيق صغير جدًا بيقعد جنب الساعة في ويندوز، وبيخليك تقفل أي فولدر على جهازك بكلمة باسورد.
-الفولدر المقفول محدش يقدر يدخله ولا يشوف اللي جواه ولا ينسخه ولا ينقله ولا يمسحه — لحد ما تكتب الباسورد.
-مفيش تسطيب: ملف واحد `Safe.exe` تشيله في أي مكان وتشغله.
+Safe is a very small app that sits next to the clock in Windows and lets you lock any folder on your PC behind a password.
+Nobody can open a locked folder, see what is inside, copy, move or delete it, until the password is entered.
+No installer: a single `Safe.exe` that you put anywhere and run.
 
 ---
 
-## المميزات
+## Features
 
 ![Safe features](docs/banner-features.webp)
 
-- **قفل بأي عدد من الفولدرات** — اسحب الفولدر على النافذة أو الصق مساره.
-- **باسورد أساسي + باسورد لكل فولدر** (اختياري)، وكود استرجاع `RK-XXXX-XXXX` لو نسيت.
-- **جروبات**: مجموعة فولدرات تتقفل وتتفتح مرة واحدة، برسالة أدمن واحدة بدل واحدة لكل فولدر.
-- **إخفاء الفولدر** وهو مقفول (اختياري) — مش ظاهر في المستكشف خالص.
-- **قفل سريع**: كلمة تكتبها في الشاشة الرئيسية وتدوس Enter، أو ضغطة طويلة على زرار "تنفيذ آمن"، أو `Ctrl+Alt+S` من أي مكان.
-- **قفل تلقائي** لو الجهاز اتساب من غير لمس (1 / 2 / 5 / 10 دقايق، الافتراضي دقيقتين).
-- **فتح من جنب الساعة**: كليك يمين على الأيقونة → "افتح فولدر مقفول" → الباسورد.
-- **نسخة احتياطية مشفّرة** لكل الإعدادات والباسوردات المشفرة ونسخ الصلاحيات، واسترجاعها في أي وقت.
-- **فحص صحة** بيتأكد إن كل فولدر مقفول فعلًا (الصلاحيات + الإخفاء + الأيقونة + الاسم)، وإصلاح بيقفل بس — عمره ما بيفتح حاجة.
-- **سجل محاولات**: أي باسورد غلط ووقته، و5 محاولات غلط = قفل مؤقت دقيقة.
-- **5 ألوان نيون** للواجهة، وخلفية سودا AMOLED.
-- **أداة إنقاذ `SafeRescue.exe`** مستقلة: بتشيل القفل من غير باسورد لو ضاع منك كل حاجة.
-- كل حاجة جنب الـ exe في فولدر `SafeData` — مفيش ريجستري ولا مجلدات مخفية في النظام.
+- **Any number of locked folders.** Drag a folder onto the window or paste its path.
+- **A main password plus an optional per-folder password**, and a recovery code `RK-XXXX-XXXX` in case you forget.
+- **Groups:** a set of folders that lock and unlock together, with a single admin prompt instead of one per folder.
+- **Hide the folder** while it is locked (optional), so it does not show up in Explorer at all.
+- **Quick lock:** type a word on the main screen and press Enter, long-press the "safe run" button, or press `Ctrl+Alt+S` from anywhere.
+- **Auto-lock** when the PC is left untouched (1 / 2 / 5 / 10 minutes, default 2).
+- **Unlock from the tray:** right-click the icon, "Open locked folder", then the password.
+- **Encrypted backup** of all settings, encrypted passwords and saved permissions, with restore at any time.
+- **Health check** that verifies every folder is really locked (permissions, hiding, icon, name). Repair only ever locks; it never unlocks anything.
+- **Attempt log:** every wrong password with its time. 5 wrong attempts means a one-minute lockout.
+- **5 neon colors** on an AMOLED black background.
+- **Standalone rescue tool `SafeRescue.exe`:** removes the lock without a password if you lose everything.
+- Everything lives next to the exe in a `SafeData` folder. No registry entries and no hidden system folders.
 
 ---
 
-## التشغيل
+## Getting started
 
-1. نزّل `Safe-2027.0.0.0.zip` وفك الضغط في أي مكان.
-2. شغّل `Safe.exe`. أول مرة هيسألك على **باسورد أساسي**، وبعدها هيديك **كود استرجاع** — احفظه بره الجهاز، هو الوحيد اللي يرجعلك الباسورد لو نسيته.
-3. الأيقونة بتظهر جنب الساعة. كليك يمين عليها: **فتح / قفل الكل / خروج**. الخروج بيسأل باسورد.
-4. عايز التطبيق يشتغل مع الويندوز؟ من الإعدادات: "يشتغل مع تشغيل ويندوز".
+1. Download `Safe-2027.0.0.0.zip` and extract it anywhere.
+2. Run `Safe.exe`. The first time it asks for a **main password**, then shows a **recovery code**. Keep that code somewhere off this PC: it is the only way to get your password back if you forget it.
+3. The icon appears next to the clock. Right-click it: **Open / Lock all / Exit**. Exit asks for the password.
+4. Want it to start with Windows? Turn on "Start with Windows" in the settings.
 
-محتاج صلاحية أدمن أول مرة تقفل فولدر مش بتاعك؟ ويندوز هيطلعلك رسالة UAC — وافق.
+Locking a folder you do not own needs administrator rights. Windows will show a UAC prompt: accept it.
 
 ---
 
-## صور من التطبيق / Screenshots
+## Screenshots
 
-### الشاشة الرئيسية
-
-| | |
-|---|---|
-| ![الشاشة الرئيسية](screenshots/main.png) | ![باللون البنفسجي](screenshots/main-violet.png) |
-| *الفولدرات، حالة كل واحد، وقفل الكل* | *نفس الشاشة بلون تاني من الخمس ألوان* |
-
-### الإعدادات والأدوات
+### Main screen
 
 | | |
 |---|---|
-| ![الإعدادات](screenshots/settings.png) | ![الإحصائيات](screenshots/stats.png) |
-| *الإعدادات: القفل التلقائي، اللون، الكلمة السريعة، النسخ الاحتياطي* | *إحصائيات: عدد الفولدرات، المحاولات، آخر قفل وفتح، رام ومعالج* |
-| ![فحص الصحة](screenshots/health.png) | ![الجروبات](screenshots/groups.png) |
-| *فحص الصحة: بيتأكد إن كل فولدر مقفول فعلًا* | *جروب فولدرات بيتقفل ويتفتح مرة واحدة* |
+| ![Main screen](screenshots/main.png) | ![Violet theme](screenshots/main-violet.png) |
+| *Folders, the state of each one, and lock all* | *The same screen in another of the five colors* |
 
-### النسخ الاحتياطي
+### Settings and tools
 
 | | |
 |---|---|
-| ![نسخة احتياطية](screenshots/backup.png) | ![استرجاع](screenshots/restore.png) |
-| *نسخة مشفّرة بملف واحد* | *استرجاع مع نسخة أمان من البيانات الحالية* |
+| ![Settings](screenshots/settings.png) | ![Statistics](screenshots/stats.png) |
+| *Settings: auto-lock, color, quick word, backup* | *Statistics: folder count, attempts, last lock and unlock, RAM and CPU* |
+| ![Health check](screenshots/health.png) | ![Groups](screenshots/groups.png) |
+| *Health check: confirms every folder is really locked* | *A group of folders that lock and unlock at once* |
 
-### أداة الإنقاذ SafeRescue.exe
+### Backup
+
+| | |
+|---|---|
+| ![Backup](screenshots/backup.png) | ![Restore](screenshots/restore.png) |
+| *An encrypted backup in a single file* | *Restore, with a safety copy of the current data* |
+
+### Rescue tool `SafeRescue.exe`
 
 | | | |
 |---|---|---|
-| ![خطوة 1](screenshots/rescue-1.png) | ![خطوة 2](screenshots/rescue-2.png) | ![خطوة 3](screenshots/rescue-3.png) |
-| *1. تفتح إيه* | *2. إيه كمان* | *3. تأكيد* |
+| ![Step 1](screenshots/rescue-1.png) | ![Step 2](screenshots/rescue-2.png) | ![Step 3](screenshots/rescue-3.png) |
+| *1. Choose what to open* | *2. Next step* | *3. Confirm* |
 
 ---
 
-## إزاي بيحمي
+## How it protects
 
-- القفل بيتم على مستوى صلاحيات ويندوز (NTFS ACL): بيتحط **deny** لـ `Everyone` على الفولدر نفسه، فمحدش (لا مستخدم ولا برنامج) يقدر يدخل أو يقرأ أو يعدّل.
-- أول مرة تقفل فولدر، التطبيق بيحفظ نسخة من صلاحياته الأصلية في `SafeData/acls`، وبيرجعها زي ما كانت بالظبط وقت الفتح.
-- الفولدر بيفضل مقفول حتى لو التطبيق اتقفل أو الجهاز اتعمله ريستارت، وحتى لو حد قتل العملية من Task Manager.
-- الإخفاء بيستخدم خصائص ويندوز (hidden + system) على الفولدر نفسه.
-
----
-
-## حدود مهمة (اقرأها)
-
-- **ده منع وصول، مش تشفير.** محتوى الفولدر مش متشفر: حد يشيل الهارد ويوصله بنظام تاني (لينكس مثلًا) أو يقلّب من ويندوز تاني، ممكن يوصل للملفات.
-- صاحب الجهاز أو أي حساب Administrator يقدر ياخد ملكية الفولدر (takeown) ويرجع يدخل. Safe بيمنع الوصول العادي والبرامج، مش بيمنع أدمن مصمم يتخطاه.
-- مش حماية من برنامج خبيث شغال بصلاحيات أدمن على نفس الجهاز.
-- ويندوز 10 و 11، 64-bit. غير كده مش مدعوم.
-- قفل فولدرات مش بتاعتك (فولدرات النظام مثلًا) محتاج أدمن، وممكن ويندوز يرفض بعض المسارات.
+- Locking works at the Windows permission level (NTFS ACL): a **deny** entry for `Everyone` is added to the folder itself, so no user and no program can enter, read or modify it.
+- The first time you lock a folder, the app saves a copy of its original permissions in `SafeData/acls` and restores them exactly as they were when you unlock.
+- The folder stays locked even if the app is closed, the PC restarts, or someone kills the process from Task Manager.
+- Hiding uses the Windows hidden + system attributes on the folder itself.
 
 ---
 
-## الحالة والاختبار
+## Limits (please read)
 
-- الكود مغطى بـ 47 اختبار آلي (`cargo test`)، والواجهة اتراجعت شاشة شاشة (الرئيسية، الإعدادات، الإحصائيات، فحص الصحة، الجروبات، النسخ الاحتياطي، أداة الإنقاذ).
-- مسارات القفل نفسها (ACL + رسالة UAC) محتاجة حساب Administrator على جهاز ويندوز حقيقي، وفي بيئات معينة لسه متجربتش: أجهزة على دومين، أجهزة عليها برامج نسخ احتياطي أو أنتي فيرس بيتعامل مع الصلاحيات، وويندوز سيرفر.
-- لو حاجة مش شغالة على جهازك، افتح Issue وابعت نسخة ويندوز ورسالة الخطأ.
-
----
-
-## الأمان
-
-- الباسوردات متخزنة كـ PBKDF2-SHA256 مع salt، مش نص أبدًا.
-- خزنة الباسوردات متشفرة AES-GCM، ومفتاحها ملفوف بكود الاسترجاع كمان — عشان كده الكود بيرجع الباسوردات.
-- 5 محاولات غلط = قفل مؤقت دقيقة، وبيتضاعف لو تكرر.
-- كل المحاولات الفاشلة بتتسجل في `SafeData/log.txt`، والوصول للسجل من التطبيق بيسأل باسورد.
-- مفيش أي اتصال بالنت. التطبيق مش بيبعت ولا بيستقبل أي حاجة.
+- **This is access blocking, not encryption.** The folder contents are not encrypted: someone who removes the drive and attaches it to another system (Linux, for example) or boots another Windows may be able to reach the files.
+- The PC owner or any Administrator account can take ownership of the folder (`takeown`) and get back in. Safe blocks normal access and programs; it does not stop a determined administrator.
+- It is not protection against malware running with administrator rights on the same PC.
+- Windows 10 and 11, 64-bit. Anything else is not supported.
+- Locking folders you do not own (system folders, for example) needs administrator rights, and Windows may refuse some paths.
 
 ---
 
-## البناء من السورس
+## Status and testing
+
+- The code is covered by 47 automated tests (`cargo test`), and the interface was reviewed screen by screen (main, settings, statistics, health check, groups, backup, rescue tool).
+- The locking paths themselves (ACL + UAC prompt) need an Administrator account on a real Windows machine, and some environments have not been tried yet: domain-joined PCs, PCs running backup or antivirus software that manages permissions, and Windows Server.
+- If something does not work on your machine, open an Issue with your Windows version and the error message.
+
+---
+
+## Security
+
+- Passwords are stored as PBKDF2-SHA256 with a salt, never as plain text.
+- The password vault is encrypted with AES-GCM, and its key is also wrapped with the recovery code, which is why the code can bring your passwords back.
+- 5 wrong attempts mean a one-minute lockout, doubling if it repeats.
+- Every failed attempt is written to `SafeData/log.txt`, and opening the log from the app asks for the password.
+- No network access at all. The app does not send or receive anything.
+
+---
+
+## Building from source
 
 ```bash
 cargo build --release
 ```
 
-- على ويندوز: MSVC عادي، أو `--target x86_64-pc-windows-gnu` لو بتستخدم mingw.
-- `build.rs` بيحط رقم الإصدار في خصائص الـ exe عن طريق `windres` — لو مش موجود، البناء بيكمل عادي من غير بيانات الإصدار.
-- الأيقونات والخطوط في `assets/` (Tajawal, Noto Kufi Arabic, Amiri — كلها SIL OFL، التفاصيل في `assets/README.md`).
+- On Windows: regular MSVC, or `--target x86_64-pc-windows-gnu` if you use mingw.
+- `build.rs` puts the version number in the exe's properties through `windres`. If it is not available, the build still completes without version info.
+- Icons and fonts are in `assets/` (Tajawal, Noto Kufi Arabic, Amiri, all SIL OFL; details in `assets/README.md`).
 
 ---
 
 ![Safe](docs/banner-bottom.webp)
 
-## الترخيص
+## License
 
-MIT — شوف [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
-صنع بواسطة **Ahmed Roza** · @ahmed_roza_
+Made by **Ahmed Roza** · @ahmed_roza_
