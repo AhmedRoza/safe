@@ -6,6 +6,8 @@ Version: **2027.0.0.0**
 
 ![Safe](docs/banner-top.webp)
 
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-22d3ee?style=flat-square&labelColor=0b0f14) ![Offline](https://img.shields.io/badge/Offline-no%20network-3fb950?style=flat-square&labelColor=0b0f14) ![Rust](https://img.shields.io/badge/Language-Rust-ce412b?style=flat-square&labelColor=0b0f14) ![Size](https://img.shields.io/badge/Size-5.03%20MB%20zip-a78bfa?style=flat-square&labelColor=0b0f14) ![License](https://img.shields.io/badge/License-MIT-3fb950?style=flat-square&labelColor=0b0f14) ![Version](https://img.shields.io/badge/Version-2027.0.0.0-22d3ee?style=flat-square&labelColor=0b0f14) ![Portable](https://img.shields.io/badge/Portable-no%20installer-2dd4bf?style=flat-square&labelColor=0b0f14) ![Arabic](https://img.shields.io/badge/Interface-Arabic-a78bfa?style=flat-square&labelColor=0b0f14) ![NTFS ACL](https://img.shields.io/badge/Protection-NTFS%20ACL-2dd4bf?style=flat-square&labelColor=0b0f14) ![Crypto](https://img.shields.io/badge/Crypto-PBKDF2%20%2B%20AES--GCM-ce412b?style=flat-square&labelColor=0b0f14)
+
 ---
 
 ## About
