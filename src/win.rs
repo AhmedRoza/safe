@@ -408,6 +408,46 @@ mod imp {
         }
     }
 
+    /// note 9: right-click a folder in Explorer -> "فتح بـ Safe". HKCU only, so no admin needed.
+    pub fn register_context_menu(on: bool) -> Result<(), String> {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if !on {
+            let _ = hkcu.delete_subkey_all("Software\\Classes\\Directory\\shell\\SafeUnlock");
+            return Ok(());
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let (key, _) = hkcu
+            .create_subkey("Software\\Classes\\Directory\\shell\\SafeUnlock")
+            .map_err(|e| e.to_string())?;
+        key.set_value("", &"فتح بـ Safe").map_err(|e| e.to_string())?;
+        key.set_value("Icon", &exe.to_string_lossy().to_string()).map_err(|e| e.to_string())?;
+        let (cmd, _) = hkcu
+            .create_subkey("Software\\Classes\\Directory\\shell\\SafeUnlock\\command")
+            .map_err(|e| e.to_string())?;
+        cmd.set_value("", &format!("\"{}\" --unlock \"%1\"", exe.to_string_lossy()))
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Close the running Safe.exe (rescue tool, note 1). taskkill is enough: the app keeps no
+    /// state that has to be flushed - folders stay locked exactly as they are.
+    pub fn kill_app() -> Result<(), String> {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let out = std::process::Command::new("taskkill")
+            .args(["/IM", "Safe.exe", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    }
+
     /// Delete this exe after the process exits. A running image cannot remove itself on Windows,
     /// so a detached cmd waits a couple of seconds and then deletes the file.
     pub fn delete_self() -> Result<(), String> {
@@ -468,6 +508,8 @@ mod imp {
     pub fn clear_locked_list() {}
     pub fn remove_autostart() {}
     pub fn app_running() -> bool { false }
+    pub fn kill_app() -> Result<(), String> { Err("Windows only".into()) }
+    pub fn register_context_menu(_on: bool) -> Result<(), String> { Ok(()) }
     pub fn delete_self() -> Result<(), String> { Ok(()) }
 
     /// Dev build: there is no Windows input queue, so auto-lock never fires here.

@@ -43,6 +43,46 @@ pub fn apply_theme(ctx: &egui::Context, th: Theme) {
     ctx.set_style(style);
 }
 
+// ---------- one-instance plumbing for Explorer's "فتح بـ Safe" (note 9) ----------
+
+/// Total bytes of a folder tree (stats screen, note 15). Bounded depth, best effort.
+pub fn dir_size(dir: &std::path::Path) -> u64 {
+    let mut total = 0u64;
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            match e.metadata() {
+                Ok(m) if m.is_dir() => total += dir_size(&p),
+                Ok(m) => total += m.len(),
+                Err(_) => {}
+            }
+        }
+    }
+    total
+}
+
+fn unlock_request_path() -> std::path::PathBuf {
+    crate::model::data_dir().join("unlock_request.txt")
+}
+
+fn instance_path() -> std::path::PathBuf {
+    crate::model::data_dir().join("instance.txt")
+}
+
+/// Ask the running copy (or the next start) to open the password dialog for `path`.
+pub fn queue_unlock_request(path: &str) {
+    let body = format!("{}\n{}", path.trim(), chrono::Local::now().timestamp());
+    let _ = std::fs::write(unlock_request_path(), body);
+}
+
+/// True when another Safe is alive: it refreshes instance.txt every few seconds.
+pub fn another_instance_running() -> bool {
+    std::fs::metadata(instance_path())
+        .and_then(|m| m.modified())
+        .map(|t| t.elapsed().map(|e| e.as_secs() < 12).unwrap_or(false))
+        .unwrap_or(false)
+}
+
 /// Recursive directory copy, used to keep a `SafeData.bak-<stamp>` before a restore.
 pub fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
@@ -62,6 +102,8 @@ pub fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result
 pub fn configure_style(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
     style.visuals.dark_mode = true;
+    // note 11: a slower, smoother default so hovers and menus glide instead of snapping.
+    style.animation_time = 0.16;
     style.visuals.panel_fill = BG;
     style.visuals.window_fill = PANEL;
     style.visuals.extreme_bg_color = Color32::from_rgb(8, 10, 16);
@@ -161,6 +203,18 @@ pub enum Dialog {
     Backup { master: String, error: String, done: Option<String> },
     /// Restore from a backup file (idea 3).
     Restore { path: String, master: String, error: String, confirm: bool },
+    /// Contact card: his name and Instagram (note 24).
+    Contact,
+    /// note 23: before a lock, the master password or a custom one for these folders?
+    LockPw { idxs: Vec<usize>, custom: bool, pw1: String, pw2: String, master: String, error: String },
+    /// note 22 + 23: every folder and group password, behind the master password.
+    AllPw { master: String, error: String, items: Vec<(String, String, String)> },
+    /// note 22: the shared password of one group.
+    GroupPw { gid: String, pw1: String, pw2: String, master: String, error: String },
+    /// note 6: make a key file (needs the master password to open the vault).
+    KeyFile { master: String, error: String, done: Option<String> },
+    /// note 6: open everything with a key file, then set a new master password with it.
+    KeyImport { path: String, pw1: String, pw2: String, error: String, opened: bool },
 }
 
 /// One snapshot of the stats screen. Recomputed at most once a second while it is open.
@@ -175,6 +229,14 @@ pub struct StatsSnap {
     pub ram: u64,
     pub cpu_ms: u64,
     pub rows: Vec<(String, bool)>,
+    // note 15: the extra numbers and the chart series
+    pub unlocked: usize,
+    pub own_pw: usize,
+    pub groups: usize,
+    pub data_bytes: u64,
+    pub uptime_secs: u64,
+    /// Attempts per day for the last 7 days, oldest first: (label, count).
+    pub attempts_by_day: Vec<(String, usize)>,
 }
 
 pub struct Toast {
@@ -197,6 +259,9 @@ pub struct SafeApp {
     pub ops_tx: Sender<JobResult>,
     pub ops_rx: Receiver<JobResult>,
     pub ops_running: bool,
+    /// Ops requested while another job was still running. Nothing is dropped: they run in order
+    /// as soon as the current job reports back (this is what made the panic button look dead).
+    pub ops_queue: Vec<(Vec<Op>, bool)>,
     pub repair_needed: Vec<(String, bool)>,
     pub repair_rx: Option<Receiver<Vec<(String, bool, bool, bool)>>>,
     pub hidden_at_start: bool,
@@ -238,12 +303,37 @@ pub struct SafeApp {
     pub autolock_cool: Option<Instant>,
     /// When the running ops job started, so the stats screen can average lock time.
     pub ops_started: Option<Instant>,
+    /// Explorer "فتح بـ Safe" plumbing: the last request we acted on, plus two cheap timers.
+    /// Set when the unlock came from Explorer: open the folder as soon as it is unlocked.
+    pub open_after_unlock: Option<String>,
+    pub unlock_seen: String,
+    pub last_req_poll: Instant,
+    pub last_heartbeat: Instant,
+    /// Last window size we saw, so note 26's "remember the size" only writes when it changes.
+    pub win_size: (f32, f32),
 }
 
 #[derive(Clone)]
 pub struct ShotRequest {
     pub name: String,
     pub out_dir: String,
+}
+
+/// note 26: the size the window was last left at (SafeData/window.txt).
+pub fn load_window_size() -> Option<[f32; 2]> {
+    let txt = std::fs::read_to_string(model::data_dir().join("window.txt")).ok()?;
+    let mut it = txt.split(',').map(|v| v.trim().parse::<f32>().ok());
+    let w = it.next()??;
+    let h = it.next()??;
+    if w >= 460.0 && h >= 560.0 && w <= 12000.0 && h <= 12000.0 {
+        Some([w, h])
+    } else {
+        None
+    }
+}
+
+pub fn save_window_size(w: f32, h: f32) {
+    let _ = std::fs::write(model::data_dir().join("window.txt"), format!("{:.0},{:.0}", w, h));
 }
 
 impl SafeApp {
@@ -273,6 +363,7 @@ impl SafeApp {
             ops_tx,
             ops_rx,
             ops_running: false,
+            ops_queue: vec![],
             repair_needed: vec![],
             repair_rx: None,
             hidden_at_start: minimized,
@@ -303,8 +394,15 @@ impl SafeApp {
             last_idle_check: Instant::now(),
             autolock_cool: None,
             ops_started: None,
+            open_after_unlock: None,
+            unlock_seen: String::new(),
+            last_req_poll: Instant::now(),
+            last_heartbeat: Instant::now() - Duration::from_secs(30),
+            win_size: (0.0, 0.0),
         };
         app.start_reconcile();
+        // note 9: keep Explorer's "فتح بـ Safe" entry in sync with the setting.
+        let _ = crate::win::register_context_menu(app.state.ctx_menu);
         app
     }
 
@@ -329,6 +427,12 @@ impl SafeApp {
             }
             "backup" => self.dialog = Some(Dialog::Backup { master: String::new(), error: String::new(), done: None }),
             "restore" => self.dialog = Some(Dialog::Restore { path: String::new(), master: String::new(), error: String::new(), confirm: false }),
+            "contact" => self.dialog = Some(Dialog::Contact),
+            "lockpw" => self.dialog = Some(Dialog::LockPw { idxs: vec![0], custom: false, pw1: String::new(), pw2: String::new(), master: String::new(), error: String::new() }),
+            "keyfile" => self.dialog = Some(Dialog::KeyFile { master: String::new(), error: String::new(), done: None }),
+            "keyimport" => self.dialog = Some(Dialog::KeyImport { path: String::new(), pw1: String::new(), pw2: String::new(), error: String::new(), opened: false }),
+            "allpw" => self.dialog = Some(Dialog::AllPw { master: String::new(), error: String::new(), items: vec![] }),
+            "grouppw" => self.dialog = Some(Dialog::GroupPw { gid: self.state.groups.first().map(|g| g.id.clone()).unwrap_or_default(), pw1: String::new(), pw2: String::new(), master: String::new(), error: String::new() }),
             "prelock" => {
                 let hits = vec![
                     ("C:\\Data\\Secret\\plan.docx".to_string(), "WINWORD.EXE".to_string()),
@@ -381,7 +485,11 @@ impl SafeApp {
     }
 
     pub fn run_ops_with(&mut self, ops: Vec<Op>, audit: bool) {
-        if ops.is_empty() || self.ops_running {
+        if ops.is_empty() {
+            return;
+        }
+        if self.ops_running {
+            self.ops_queue.push((ops, audit));
             return;
         }
         self.ops_running = true;
@@ -448,16 +556,54 @@ impl SafeApp {
         op
     }
 
-    /// Lock one folder. `force` skips the open-files check (panic button, hotkey, tray).
+    /// Lock one folder. `force` skips the open-files check and the password prompt
+    /// (panic button, hotkey, tray, auto-lock).
     pub fn lock_idx(&mut self, idx: usize, force: bool) {
         if self.state.folders[idx].protected {
             return;
         }
-        let ops = vec![self.protect_op(idx)];
-        if force || !self.state.prelock_check {
-            self.run_ops(ops);
-        } else {
+        self.begin_lock(vec![idx], force);
+    }
+
+    /// note 23: before locking, ask whether these folders use the master password or a custom one.
+    /// Every non-interactive path (panic, hotkey, tray, auto-lock) passes `force = true` and is
+    /// never asked, so nothing gets slower or blocks in an emergency.
+    pub fn begin_lock(&mut self, idxs: Vec<usize>, force: bool) {
+        let idxs: Vec<usize> = idxs
+            .into_iter()
+            .filter(|i| *i < self.state.folders.len() && !self.state.folders[*i].protected)
+            .collect();
+        if idxs.is_empty() {
+            return;
+        }
+        if !force && self.state.ask_before_lock {
+            self.dialog = Some(Dialog::LockPw {
+                idxs,
+                custom: false,
+                pw1: String::new(),
+                pw2: String::new(),
+                master: String::new(),
+                error: String::new(),
+            });
+            return;
+        }
+        self.run_lock_ops(&idxs);
+    }
+
+    /// Build and run the lock job for a set of folders (after any password work is done).
+    pub fn run_lock_ops(&mut self, idxs: &[usize]) {
+        let ops: Vec<Op> = idxs
+            .iter()
+            .filter(|i| **i < self.state.folders.len() && !self.state.folders[**i].protected)
+            .map(|i| self.protect_op(*i))
+            .collect();
+        if ops.is_empty() {
+            return;
+        }
+        if self.state.prelock_check {
             self.start_prelock(ops);
+        } else {
+            self.run_ops(ops);
         }
     }
 
@@ -467,14 +613,29 @@ impl SafeApp {
             .map(|i| self.protect_op(i))
             .collect();
         if ops.is_empty() {
-            self.toast(&ar("كل الفولدرات مقفولة أصلاً"), CYAN);
+            // Three different situations used to read as "everything is already locked".
+            let msg = if self.state.folders.is_empty() {
+                "مفيش فولدرات في البرنامج — ضيف فولدر الأول"
+            } else if self.state.folders.iter().all(|f| f.protected) {
+                "كل الفولدرات مقفولة أصلاً"
+            } else {
+                "الفولدرات اللي في القايمة مش موجودة على الجهاز"
+            };
+            self.toast(&ar(msg), CYAN);
             return;
         }
         model::log_event("LOCKALL", "قفل الكل");
-        if force || !self.state.prelock_check {
-            self.run_ops(ops);
+        let idxs: Vec<usize> = (0..self.state.folders.len())
+            .filter(|i| !self.state.folders[*i].protected && model::folder_exists(&self.state.folders[*i].path))
+            .collect();
+        if force {
+            if !self.state.prelock_check {
+                self.run_ops(ops);
+            } else {
+                self.start_prelock(ops);
+            }
         } else {
-            self.start_prelock(ops);
+            self.begin_lock(idxs, false);
         }
     }
 
@@ -492,10 +653,14 @@ impl SafeApp {
         let ops: Vec<Op> = idxs.iter().map(|i| self.protect_op(*i)).collect();
         let name = model::group_name(&self.state, gid);
         model::log_event("GROUPLOCK", &format!("{} ({} فولدر)", name, ops.len()));
-        if force || !self.state.prelock_check {
-            self.run_ops(ops);
+        if force {
+            if !self.state.prelock_check {
+                self.run_ops(ops);
+            } else {
+                self.start_prelock(ops);
+            }
         } else {
-            self.start_prelock(ops);
+            self.begin_lock(idxs, false);
         }
     }
 
@@ -621,6 +786,26 @@ impl SafeApp {
         }
         self.stats_at = Some(Instant::now());
         let (ram, cpu_ms) = crate::win::self_stats();
+        // note 15: attempts per day for the last week, read straight from attempts.log
+        let mut by_day: Vec<(String, usize)> = Vec::new();
+        let today = chrono::Local::now().date_naive();
+        for back in (0..7).rev() {
+            let d = today - chrono::Duration::days(back);
+            by_day.push((d.format("%d/%m").to_string(), 0));
+        }
+        for line in model::read_attempts() {
+            let stamp = line.get(0..10).unwrap_or("");
+            if let Ok(d) = chrono::NaiveDate::parse_from_str(stamp, "%Y-%m-%d") {
+                let diff = (today - d).num_days();
+                if (0..7).contains(&diff) {
+                    let idx = 6 - diff as usize;
+                    if let Some(slot) = by_day.get_mut(idx) {
+                        slot.1 += 1;
+                    }
+                }
+            }
+        }
+        let data_bytes = dir_size(&model::data_dir());
         let avg = if self.state.lock_count > 0 { self.state.lock_ms_total / self.state.lock_count } else { 0 };
         self.stats = Some(StatsSnap {
             total: self.state.folders.len(),
@@ -632,6 +817,12 @@ impl SafeApp {
             ram,
             cpu_ms,
             rows: self.state.folders.iter().map(|f| (f.real_path().to_string(), f.protected)).collect(),
+            unlocked: self.state.folders.iter().filter(|f| !f.protected).count(),
+            own_pw: self.state.folders.iter().filter(|f| f.has_own_pw).count(),
+            groups: self.state.groups.len(),
+            data_bytes,
+            uptime_secs: self.start_time.elapsed().as_secs(),
+            attempts_by_day: by_day,
         });
     }
 
@@ -749,11 +940,20 @@ impl SafeApp {
     /// "Execute safely" (idea 7): lock everything now, hide the window, clear the clipboard.
     pub fn do_panic(&mut self, ctx: &egui::Context) {
         model::log_event("PANIC", "تنفيذ آمن: قفل الكل + إخفاء + تفريغ الكليبورد");
+        let pending = self.state
+            .folders
+            .iter()
+            .filter(|f| !f.protected && model::folder_exists(&f.path))
+            .count();
         self.lock_all(true);
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         self.window_visible = false;
         protect::clear_clipboard();
-        self.toast(&ar("اتقفل كله، والشاشة اتخفت، والكليبورد اتفضى"), GREEN);
+        if pending == 0 {
+            self.toast(&ar("الشاشة اتخفت والكليبورد اتفضى — مفيش فولدرات مفتوحة تقفلها"), AMBER);
+        } else {
+            self.toast(&ar("اتقفل كله، والشاشة اتخفت، والكليبورد اتفضى"), GREEN);
+        }
     }
 
     // ---------- passwords ----------
@@ -829,6 +1029,36 @@ impl SafeApp {
         Some(k)
     }
 
+    /// note 6: write a key file in SafeData and return its path.
+    pub fn export_key_file(&mut self, master: &str) -> Result<String, String> {
+        let key = self.ensure_vault(master).ok_or("باسورد Safe الأساسي غلط")?;
+        let text = auth::make_key_file(&mut self.auth, &key);
+        let p = model::data_dir().join("safe-key.txt");
+        std::fs::write(&p, text).map_err(|e| format!("مش قادر أكتب الملف: {}", e))?;
+        model::log_event("KEYFILE", "اتصدّر ملف مفتاح");
+        Ok(p.to_string_lossy().to_string())
+    }
+
+    /// note 6: a key file opens everything at once.
+    pub fn import_key_file(&mut self, path: &str) -> Result<(), String> {
+        let text = std::fs::read_to_string(path.trim()).map_err(|_| "مش لاقي الملف ده".to_string())?;
+        let key = auth::import_key_file(&mut self.auth, &text)?;
+        self.vault = Some(key);
+        model::log_event("KEYFILE", "اتفتح كل حاجة بملف مفتاح");
+        Ok(())
+    }
+
+    /// note 6: set a new master password while the vault is open (no old password needed).
+    pub fn set_master_password_open(&mut self, new_pw: &str) -> Result<(), String> {
+        if self.vault.is_none() {
+            return Err("الخزنة مقفولة".into());
+        }
+        auth::change_password(&mut self.auth, new_pw);
+        self.rewrap_vault(new_pw);
+        model::log_event("PASS", "تغيير الباسورد بملف مفتاح");
+        Ok(())
+    }
+
     /// Set (or replace) a folder's own password.
     pub fn set_folder_pw(&mut self, idx: usize, pw: &str, master: &str) -> Result<(), String> {
         if !auth::verify_only(&self.auth, master) {
@@ -849,6 +1079,87 @@ impl SafeApp {
         self.save();
         model::log_event("FOLDERPW", &real);
         Ok(())
+    }
+
+    /// note 22: set (or replace) a group's shared password.
+    pub fn set_group_pw(&mut self, gid: &str, pw: &str, master: &str) -> Result<(), String> {
+        if !auth::verify_only(&self.auth, master) {
+            return Err("باسورد Safe الأساسي غلط".into());
+        }
+        if !self.state.groups.iter().any(|g| g.id == gid) {
+            return Err("الجروب مش موجود".into());
+        }
+        let key = self.ensure_vault(master).ok_or("مش قادر أفتح الخزنة")?;
+        let (salt, hash) = vault::hash_secret(pw);
+        let enc = vault::seal_group_pw(&key, gid, pw);
+        if let Some(g) = self.state.groups.iter_mut().find(|g| g.id == gid) {
+            g.has_pw = true;
+            g.pw_salt = salt;
+            g.pw_hash = hash;
+            g.pw_enc = enc;
+        }
+        self.save();
+        model::log_event("GROUPPW", gid);
+        Ok(())
+    }
+
+    pub fn clear_group_pw(&mut self, gid: &str) {
+        if let Some(g) = self.state.groups.iter_mut().find(|g| g.id == gid) {
+            g.has_pw = false;
+            g.pw_salt.clear();
+            g.pw_hash.clear();
+            g.pw_enc.clear();
+        }
+        self.save();
+    }
+
+    /// note 22: a group unlock accepts the group password or the master password.
+    pub fn try_unlock_group(&mut self, gid: &str, input: &str) -> Result<(), String> {
+        let g = self.state.groups.iter().find(|g| g.id == gid).cloned();
+        if let Some(g) = &g {
+            if g.has_pw && vault::verify_secret(input, &g.pw_salt, &g.pw_hash) {
+                self.unlock_group(gid);
+                return Ok(());
+            }
+        }
+        match auth::check(&mut self.auth, input) {
+            Check::Ok => {
+                self.unlock_group(gid);
+                Ok(())
+            }
+            Check::Wrong { remaining_tries } => Err(format!(
+                "{} {}",
+                ar("باسورد غلط. فاضل"),
+                ar(&format!("{} محاولة", remaining_tries))
+            )),
+            Check::Locked { seconds } => {
+                Err(format!("{} {} {}", ar("اتقفل مؤقتًا. استنى"), seconds, ar("ثانية")))
+            }
+        }
+    }
+
+    /// note 23: every folder and group password, in one list behind the master password.
+    pub fn all_passwords(&mut self, master: &str) -> Result<Vec<(String, String, String)>, String> {
+        if !auth::verify_only(&self.auth, master) {
+            return Err("باسورد Safe الأساسي غلط".into());
+        }
+        let key = self.ensure_vault(master).ok_or("مش قادر أفتح الخزنة")?;
+        let mut out: Vec<(String, String, String)> = Vec::new();
+        for g in &self.state.groups {
+            if g.has_pw && !g.pw_enc.is_empty() {
+                if let Some(pw) = vault::open_group_pw(&key, &g.id, &g.pw_enc) {
+                    out.push(("group".to_string(), g.name.clone(), pw));
+                }
+            }
+        }
+        for f in &self.state.folders {
+            if f.has_own_pw && !f.pw_enc.is_empty() {
+                if let Some(pw) = vault::open_folder_pw(&key, f.real_path(), &f.pw_enc) {
+                    out.push(("folder".to_string(), f.real_path().to_string(), pw));
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub fn clear_folder_pw(&mut self, idx: usize) {
@@ -1083,6 +1394,18 @@ impl eframe::App for SafeApp {
         // accent theme is a cheap lookup; keep it in sync with the saved key
         self.th = theme::by_key(&self.state.theme);
 
+        // note 26: remember the window size the user left it at (only writes when it changes).
+        let rect = ctx.screen_rect();
+        let (ww, wh) = (rect.width(), rect.height());
+        if ww > 200.0 && wh > 200.0 {
+            if (ww - self.win_size.0).abs() > 2.0 || (wh - self.win_size.1).abs() > 2.0 {
+                if self.win_size.0 > 0.0 {
+                    save_window_size(ww, wh);
+                }
+                self.win_size = (ww, wh);
+            }
+        }
+
         // shell events (tray menu, global hotkey)
         if let Some(shell) = &self.shell {
             for ev in shell.poll() {
@@ -1252,6 +1575,14 @@ impl eframe::App for SafeApp {
             if ok_unlock > 0 {
                 self.anim = Some((Instant::now(), false));
                 self.toast(&ar("الفولدر اتفتح"), CYAN);
+                if let Some(p) = self.open_after_unlock.take() {
+                    crate::win::open_path(&p);
+                }
+            }
+            // anything that was asked for while this job ran goes next, in order
+            if !self.ops_queue.is_empty() {
+                let (next, audit) = self.ops_queue.remove(0);
+                self.run_ops_with(next, audit);
             }
         }
 
@@ -1333,6 +1664,25 @@ impl eframe::App for SafeApp {
                     model::log_event("AUTOLOCK", &format!("قفل تلقائي بعد {} دقيقة بدون لمس الجهاز", self.state.autolock_min));
                     self.toast(&ar("قفل تلقائي: الجهاز كان سايب"), AMBER);
                     self.lock_all(true);
+                }
+            }
+        }
+
+        // Explorer "فتح بـ Safe" (note 9): heartbeat so a second launch knows we are alive,
+        // and a cheap poll of the request file.
+        if self.last_heartbeat.elapsed() > Duration::from_secs(3) {
+            self.last_heartbeat = Instant::now();
+            let _ = std::fs::write(instance_path(), format!("{}", std::process::id()));
+        }
+        if self.last_req_poll.elapsed() > Duration::from_millis(700) {
+            self.last_req_poll = Instant::now();
+            if let Ok(body) = std::fs::read_to_string(unlock_request_path()) {
+                if !body.is_empty() && body != self.unlock_seen {
+                    self.unlock_seen = body.clone();
+                    let path = body.lines().next().unwrap_or("").trim().to_string();
+                    if !path.is_empty() {
+                        self.open_unlock_request(&path, ctx);
+                    }
                 }
             }
         }
@@ -1463,6 +1813,34 @@ impl eframe::App for SafeApp {
 }
 
 impl SafeApp {
+    /// A folder was right-clicked in Explorer: bring the window up with its password box ready.
+    pub fn open_unlock_request(&mut self, path: &str, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        self.window_visible = true;
+        let hit = self
+            .state
+            .folders
+            .iter()
+            .position(|f| f.path.eq_ignore_ascii_case(path) || f.real_path().eq_ignore_ascii_case(path));
+        match hit {
+            Some(i) => {
+                if self.state.folders[i].protected {
+                    self.open_after_unlock = Some(self.state.folders[i].real_path().to_string());
+                    self.dialog = Some(Dialog::Password {
+                        purpose: PwPurpose::Unlock(i),
+                        input: String::new(),
+                        error: String::new(),
+                        shake_until: None,
+                    });
+                } else {
+                    self.toast(&ar("الفولدر ده مفتوح أصلاً"), CYAN);
+                }
+            }
+            None => self.toast(&ar("الفولدر ده مش في قائمة Safe — ضيفه الأول"), AMBER),
+        }
+    }
+
     pub fn request_exit(&mut self) {
         self.dialog = Some(Dialog::Password { purpose: PwPurpose::Exit, input: String::new(), error: String::new(), shake_until: None });
     }
@@ -1503,6 +1881,19 @@ impl SafeApp {
             Some(Dialog::Password { purpose, input, .. }) => (purpose.clone(), input.clone()),
             _ => return,
         };
+        if let PwPurpose::UnlockGroup(gid) = purpose.clone() {
+            match self.try_unlock_group(&gid, &attempt) {
+                Ok(()) => self.dialog = None,
+                Err(msg) => {
+                    if let Some(Dialog::Password { error, input, shake_until, .. }) = &mut self.dialog {
+                        *error = msg;
+                        input.clear();
+                        *shake_until = Some(Instant::now() + Duration::from_millis(400));
+                    }
+                }
+            }
+            return;
+        }
         if let PwPurpose::Unlock(i) = purpose {
             match self.try_unlock(i, &attempt) {
                 Ok(()) => self.dialog = None,

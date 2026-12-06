@@ -352,6 +352,35 @@ impl eframe::App for Rescue {
                     ui.add_space(6.0);
                     ui.label(RichText::new(safe_core::i18n::ar("اقفل الأداة وشغلها بـ Run as administrator")).font(reg(12.0)).color(RED));
                 }
+                // note 1: one button that closes the main program, so he never has to hunt for
+                // the tray icon first.
+                ui.add_space(8.0);
+                rtl_row(ui, 30.0, |ui| {
+                    let running = win::app_running();
+                    let b = egui::Button::new(
+                        RichText::new(safe_core::i18n::ar("اقفل برنامج Safe")).font(bold(12.0)).color(Color32::BLACK),
+                    )
+                    .fill(AMBER);
+                    if ui
+                        .add_enabled(running, b)
+                        .on_hover_text(safe_core::i18n::ar("يقفل Safe.exe علشان الأداة تكمل من غير ما تدور على أيقونته"))
+                        .clicked()
+                    {
+                        match win::kill_app() {
+                            Ok(()) => {
+                                self.say("برنامج Safe اتقفل");
+                                self.refresh();
+                            }
+                            Err(e) => self.say(&format!("مش قادر أقفل Safe: {}", e)),
+                        }
+                    }
+                    let (t, c) = if running {
+                        ("برنامج Safe شغال دلوقتي", AMBER)
+                    } else {
+                        ("برنامج Safe مش شغال", DIM)
+                    };
+                    ui.label(RichText::new(safe_core::i18n::ar(t)).font(reg(11.0)).color(c));
+                });
                 ui.add_space(10.0);
 
                 // ---- step indicator ----

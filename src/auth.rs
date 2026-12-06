@@ -30,6 +30,12 @@ pub struct AuthStore {
     pub recovery_rounds: u32,
     #[serde(default)]
     pub recovery_locked_until: i64,
+    // note 6: the key file. The file holds a random token; the vault key is sealed under it here,
+    // so the file opens everything and a master-password change does not invalidate it.
+    #[serde(default)]
+    pub keyfile_salt: String,
+    #[serde(default)]
+    pub keyfile_wrap: String,
 }
 
 fn auth_path() -> std::path::PathBuf {
@@ -93,6 +99,9 @@ pub fn change_password(a: &mut AuthStore, new_password: &str) {
     a.hash_hex = hash_with_salt(new_password, &a.salt_hex);
     a.failed = 0;
     a.locked_until = 0;
+    // Persist right here: a caller that forgot this used to leave the old password working
+    // until the next save, which read to him as "the password has a lag".
+    save(a);
 }
 
 fn now() -> i64 {
@@ -308,4 +317,48 @@ mod tests {
         // the recovery code survives a password change
         assert!(matches!(reset_with_recovery(&mut a, "RK-1111-2222-3333-4444", "third"), ResetResult::Ok));
     }
+}
+
+/// note 6: build the text of a key file. The vault key is sealed under a random 32-byte token,
+/// and only the file the user keeps carries that token.
+pub fn make_key_file(a: &mut AuthStore, vault_key: &[u8; 32]) -> String {
+    let token = rand_hex(32);
+    let salt = rand_hex(16);
+    let k = vault::derive_key(&token, &vault::hex_decode(&salt));
+    let key_hex: String = vault_key.iter().map(|b| format!("{:02x}", b)).collect();
+    let wrapped = vault::seal(&k, "safe-keyfile", &key_hex).unwrap_or_default();
+    a.keyfile_salt = salt.clone();
+    a.keyfile_wrap = wrapped.clone();
+    save(a);
+    format!(
+        "{{\n  \"v\": 1,\n  \"app\": \"Safe\",\n  \"token\": \"{}\",\n  \"salt\": \"{}\",\n  \"wrapped\": \"{}\",\n  \"created\": \"{}\"\n}}\n",
+        token,
+        salt,
+        wrapped,
+        chrono::Local::now().format("%Y-%m-%d %H:%M")
+    )
+}
+
+pub fn has_key_file(a: &AuthStore) -> bool {
+    !a.keyfile_wrap.is_empty()
+}
+
+/// note 6: read a key file back and return the vault key it carries.
+pub fn import_key_file(a: &mut AuthStore, text: &str) -> Result<[u8; 32], String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|_| "ده مش ملف مفتاح Safe".to_string())?;
+    let token = v.get("token").and_then(|x| x.as_str()).ok_or("الملف ناقص")?;
+    let salt = v.get("salt").and_then(|x| x.as_str()).ok_or("الملف ناقص")?;
+    let wrapped = v.get("wrapped").and_then(|x| x.as_str()).ok_or("الملف ناقص")?;
+    let k = vault::derive_key(token, &vault::hex_decode(salt));
+    let key_hex = vault::open(&k, "safe-keyfile", wrapped).ok_or("ملف المفتاح مش صالح")?;
+    let raw = vault::hex_decode(&key_hex);
+    if raw.len() != 32 {
+        return Err("ملف المفتاح مش صالح".into());
+    }
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&raw);
+    a.keyfile_salt = salt.to_string();
+    a.keyfile_wrap = wrapped.to_string();
+    save(a);
+    Ok(key)
 }

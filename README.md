@@ -2,11 +2,11 @@
 
 **Password-locked folders for Windows: a tiny portable tray app that blocks access to the folders you choose, with an Arabic interface.**
 
-Version: **2027.0.0.0**
+Version: **2027.1.0.0**
 
 ![Safe](docs/banner-top.webp)
 
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-22d3ee?style=flat-square&labelColor=0b0f14) ![Offline](https://img.shields.io/badge/Offline-no%20network-3fb950?style=flat-square&labelColor=0b0f14) ![Rust](https://img.shields.io/badge/Language-Rust-ce412b?style=flat-square&labelColor=0b0f14) ![Size](https://img.shields.io/badge/Size-5.03%20MB%20zip-a78bfa?style=flat-square&labelColor=0b0f14) ![License](https://img.shields.io/badge/License-MIT-3fb950?style=flat-square&labelColor=0b0f14) ![Version](https://img.shields.io/badge/Version-2027.0.0.0-22d3ee?style=flat-square&labelColor=0b0f14) ![Portable](https://img.shields.io/badge/Portable-no%20installer-2dd4bf?style=flat-square&labelColor=0b0f14) ![Arabic](https://img.shields.io/badge/Interface-Arabic-a78bfa?style=flat-square&labelColor=0b0f14) ![NTFS ACL](https://img.shields.io/badge/Protection-NTFS%20ACL-2dd4bf?style=flat-square&labelColor=0b0f14) ![Crypto](https://img.shields.io/badge/Crypto-PBKDF2%20%2B%20AES--GCM-ce412b?style=flat-square&labelColor=0b0f14)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-22d3ee?style=flat-square&labelColor=0b0f14) ![Offline](https://img.shields.io/badge/Offline-no%20network-3fb950?style=flat-square&labelColor=0b0f14) ![Rust](https://img.shields.io/badge/Language-Rust-ce412b?style=flat-square&labelColor=0b0f14) ![Size](https://img.shields.io/badge/Size-2.85%20MB%20zip-a78bfa?style=flat-square&labelColor=0b0f14) ![License](https://img.shields.io/badge/License-MIT-3fb950?style=flat-square&labelColor=0b0f14) ![Version](https://img.shields.io/badge/Version-2027.1.0.0-22d3ee?style=flat-square&labelColor=0b0f14) ![Portable](https://img.shields.io/badge/Portable-no%20installer-2dd4bf?style=flat-square&labelColor=0b0f14) ![Arabic](https://img.shields.io/badge/Interface-Arabic-a78bfa?style=flat-square&labelColor=0b0f14) ![NTFS ACL](https://img.shields.io/badge/Protection-NTFS%20ACL-2dd4bf?style=flat-square&labelColor=0b0f14) ![Crypto](https://img.shields.io/badge/Crypto-PBKDF2%20%2B%20AES--GCM-ce412b?style=flat-square&labelColor=0b0f14)
 
 ---
 
@@ -24,7 +24,14 @@ No installer: a single `Safe.exe` that you put anywhere and run.
 
 - **Any number of locked folders.** Drag a folder onto the window or paste its path.
 - **A main password plus an optional per-folder password**, and a recovery code `RK-XXXX-XXXX` in case you forget.
-- **Groups:** a set of folders that lock and unlock together, with a single admin prompt instead of one per folder.
+- **Groups:** a set of folders that lock and unlock together, with a single admin prompt instead of one per folder, and one shared password per group.
+- **Key file (ملف مفتاح):** a single file you keep on a flash drive. Drop it on the window and everything opens, and it lets you set a new main password even if you forgot the old one.
+- **All passwords in one screen:** every folder and group password, behind the main password (the 🔑 button).
+- **Ask before every lock:** main password or a custom password for these folders, whichever you pick.
+- **Right-click in Explorer:** "فتح بـ Safe" on a locked folder asks for its password and opens it without opening the app.
+- **Statistics with charts:** how many folders are locked, a donut and a 7-day bar chart of attempts, data size and uptime.
+- **A normal window:** resizable, maximises from the title bar, and it reopens at the size you left it.
+- **Enter confirms** in every dialog.
 - **Hide the folder** while it is locked (optional), so it does not show up in Explorer at all.
 - **Quick lock:** type a word on the main screen and press Enter, long-press the "safe run" button, or press `Ctrl+Alt+S` from anywhere.
 - **Auto-lock** when the PC is left untouched (1 / 2 / 5 / 10 minutes, default 2).
@@ -38,9 +45,21 @@ No installer: a single `Safe.exe` that you put anywhere and run.
 
 ---
 
+## What is new in 2027.1
+
+- **The password bugs are gone.** The lock/unlock dialog, changing the password and the tray exit used to accept the password and do nothing; the submit now runs after the dialog is drawn, and a password change is written to disk immediately.
+- **Key file.** Settings → ملف المفتاح: make one with your main password, keep it somewhere safe, and drop it on the window whenever you need in. After it opens everything you can set a new main password on the spot.
+- **Custom passwords per folder.** Locking a folder now asks whether to use the main password or a custom one, and every password (folders and groups) can be listed with the main password.
+- **Groups have a password** of their own, set or removed from the 🔑 on the group chip.
+- **Explorer right-click entry**, "فتح بـ Safe", on by default in settings.
+- **Bigger, clearer statistics** with a donut and a 7-day chart.
+- **Smoother interface:** a slower animation curve, one "⋯" menu per folder instead of a row of small buttons, and the window remembers its size.
+
+---
+
 ## Getting started
 
-1. Download `Safe-2027.0.0.0.zip` and extract it anywhere.
+1. Download `Safe-2027.1.0.0.zip` and extract it anywhere.
 2. Run `Safe.exe`. The first time it asks for a **main password**, then shows a **recovery code**. Keep that code somewhere off this PC: it is the only way to get your password back if you forget it.
 3. The icon appears next to the clock. Right-click it: **Open / Lock all / Exit**. Exit asks for the password.
 4. Want it to start with Windows? Turn on "Start with Windows" in the settings.
@@ -63,9 +82,20 @@ Locking a folder you do not own needs administrator rights. Windows will show a 
 | | |
 |---|---|
 | ![Settings](screenshots/settings.png) | ![Statistics](screenshots/stats.png) |
-| *Settings: auto-lock, color, quick word, backup* | *Statistics: folder count, attempts, last lock and unlock, RAM and CPU* |
+| *Settings: auto-lock, color, quick word, key file, backup* | *Statistics: folders, a donut and a 7-day chart of attempts, data size, uptime* |
 | ![Health check](screenshots/health.png) | ![Groups](screenshots/groups.png) |
 | *Health check: confirms every folder is really locked* | *A group of folders that lock and unlock at once* |
+
+### Passwords and the key file
+
+| | |
+|---|---|
+| ![All passwords](screenshots/allpw.png) | ![Folder password](screenshots/lockpw.png) |
+| *Every folder and group password, behind the main password* | *Locking asks: main password, or a custom one for this folder* |
+| ![Group password](screenshots/grouppw.png) | ![Key file](screenshots/keyfile.png) |
+| *One shared password for a group of folders* | *A key file that opens everything and lets you set a new password* |
+| ![Open with a key file](screenshots/keyimport.png) | ![Contact](screenshots/contact.png) |
+| *Drop the key file on the window and everything opens* | *Contact card* |
 
 ### Backup
 

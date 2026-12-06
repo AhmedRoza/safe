@@ -1,7 +1,7 @@
 // Safe - dialogs and toasts.
 use std::time::Instant;
 
-use eframe::egui::{self, Align, Align2, Color32, Layout, RichText, CornerRadius, Stroke, Vec2};
+use eframe::egui::{self, Align, Align2, Color32, Layout, Pos2, RichText, CornerRadius, Sense, Stroke, Vec2};
 
 use crate::auth;
 use crate::i18n::ar;
@@ -28,9 +28,24 @@ fn tile(ui: &mut egui::Ui, title: &str, value: &str, col: Color32) {
     });
 }
 
+/// note 16: Enter confirms in every dialog, not just the password one.
+fn enter(ui: &egui::Ui) -> bool {
+    ui.input(|i| i.key_pressed(egui::Key::Enter))
+}
+
 fn human_bytes(b: u64) -> String {
     let mb = b as f64 / (1024.0 * 1024.0);
     if mb >= 10.0 { format!("{:.0} MB", mb) } else { format!("{:.1} MB", mb) }
+}
+
+fn human_uptime(secs: u64) -> String {
+    if secs < 60 {
+        format!("{} ث", secs)
+    } else if secs < 3600 {
+        format!("{} د", secs / 60)
+    } else {
+        format!("{} س {} د", secs / 3600, (secs % 3600) / 60)
+    }
 }
 
 fn human_ms(ms: u64) -> String {
@@ -62,6 +77,10 @@ impl SafeApp {
         Self::dim_background(ctx);
         let mut close = false;
         let mut next_dialog: Option<Dialog> = None;
+        // The dialog is taken out of `self` while it renders, so `submit_password()` (which reads
+        // it back out of `self.dialog`) has to run *after* it is put back - otherwise the confirm
+        // button was a silent no-op and no password ever opened anything.
+        let mut submit_pw = false;
         egui::Window::new("dialog")
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .collapsible(false)
@@ -133,7 +152,7 @@ impl SafeApp {
                         rtl_row(ui, 34.0, |ui| {
                             let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                             if ui.button(RichText::new(ar("تأكيد")).font(bold(13.0)).color(Color32::BLACK)).clicked() || enter {
-                                self.submit_password();
+                                submit_pw = true;
                             }
                             if ui.button(RichText::new(ar("إلغاء"))).clicked() {
                                 close = true;
@@ -170,7 +189,7 @@ impl SafeApp {
                         }
                         ui.add_space(12.0);
                         rtl_row(ui, 34.0, |ui| {
-                            if ui.button(RichText::new(ar("إعادة تعيين")).font(bold(13.0)).color(Color32::BLACK)).clicked() {
+                            if ui.button(RichText::new(ar("إعادة تعيين")).font(bold(13.0)).color(Color32::BLACK)).clicked() || enter(ui) {
                                 let (c, p1, p2) = (code.clone(), pw1.clone(), pw2.clone());
                                 if p1.len() < 4 {
                                     *error = "الباسورد لازم يكون 4 على الأقل".into();
@@ -206,7 +225,7 @@ impl SafeApp {
                         }
                         ui.add_space(12.0);
                         rtl_row(ui, 34.0, |ui| {
-                            if ui.button(RichText::new(ar("تغيير")).font(bold(13.0)).color(Color32::BLACK)).clicked() {
+                            if ui.button(RichText::new(ar("تغيير")).font(bold(13.0)).color(Color32::BLACK)).clicked() || enter(ui) {
                                 let (o, p1, p2) = (old.clone(), pw1.clone(), pw2.clone());
                                 match auth::check(&mut self.auth, &o) {
                                     auth::Check::Ok => {
@@ -352,7 +371,7 @@ impl SafeApp {
                         }
                         ui.add_space(12.0);
                         rtl_row(ui, 34.0, |ui| {
-                            if ui.button(RichText::new(ar("حفظ")).font(bold(13.0)).color(Color32::BLACK)).clicked() {
+                            if ui.button(RichText::new(ar("حفظ")).font(bold(13.0)).color(Color32::BLACK)).clicked() || enter(ui) {
                                 let (m, p1, p2) = (master.clone(), pw1.clone(), pw2.clone());
                                 if p1.len() < 4 {
                                     *error = "الباسورد لازم يكون 4 على الأقل".into();
@@ -440,7 +459,7 @@ impl SafeApp {
                         }
                         ui.add_space(12.0);
                         rtl_row(ui, 34.0, |ui| {
-                            if ui.button(RichText::new(ar("اعرض")).font(bold(13.0)).color(Color32::BLACK)).clicked() {
+                            if ui.button(RichText::new(ar("اعرض")).font(bold(13.0)).color(Color32::BLACK)).clicked() || enter(ui) {
                                 let m = master.clone();
                                 match self.reveal_folder_pw(i, &m) {
                                     Ok(()) => close = true,
@@ -470,8 +489,17 @@ impl SafeApp {
                             if ui
                                 .add(egui::Button::new(RichText::new(ar("حفظته")).font(bold(13.0)).color(Color32::BLACK)).fill(GREEN))
                                 .clicked()
+                                || enter(ui)
                             {
                                 close = true;
+                            }
+                            // note 5: copy the new code instead of retyping it
+                            if ui
+                                .add(egui::Button::new(RichText::new(ar("انسخ")).font(reg(12.0)).color(AMBER)).frame(false))
+                                .clicked()
+                            {
+                                ui.ctx().copy_text(code.clone());
+                                self.toast(&ar("الكود اتنسخ"), GREEN);
                             }
                         });
                     }
@@ -494,7 +522,7 @@ impl SafeApp {
                         ui.checkbox(dont_ask, RichText::new(ar("متسألنيش تاني")).font(reg(12.0)).color(DIM));
                         ui.add_space(10.0);
                         rtl_row(ui, 34.0, |ui| {
-                            if ui.button(RichText::new(ar("اقفل برضه")).font(bold(13.0)).color(Color32::BLACK)).clicked() {
+                            if ui.button(RichText::new(ar("اقفل برضه")).font(bold(13.0)).color(Color32::BLACK)).clicked() || enter(ui) {
                                 if *dont_ask {
                                     self.state.prelock_ask = false;
                                     self.save();
@@ -581,6 +609,68 @@ impl SafeApp {
                             ui.end_row();
                             tile(ui, &ar("الرام"), &human_bytes(snap.ram), VIOLET);
                             tile(ui, &ar("معالج"), &human_ms(snap.cpu_ms), AMBER);
+                            ui.end_row();
+                        });
+                        ui.add_space(8.0);
+                        // note 15: real charts, drawn with the painter (no extra dependency)
+                        let (chart_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 104.0), Sense::hover());
+                        {
+                            let p = ui.painter();
+                            let center = Pos2::new(chart_rect.right() - 54.0, chart_rect.center().y);
+                            let r = 36.0;
+                            let total = (snap.locked + snap.unlocked).max(1) as f32;
+                            let frac = snap.locked as f32 / total;
+                            p.circle_stroke(center, r, Stroke::new(9.0, DIM.gamma_multiply(0.22)));
+                            let steps = 60;
+                            let mut last: Option<Pos2> = None;
+                            for i in 0..=steps {
+                                let a = -std::f32::consts::FRAC_PI_2
+                                    + frac * std::f32::consts::TAU * (i as f32 / steps as f32);
+                                let pt = center + Vec2::new(a.cos(), a.sin()) * r;
+                                if let Some(prev) = last {
+                                    p.line_segment([prev, pt], Stroke::new(9.0, GREEN));
+                                }
+                                last = Some(pt);
+                            }
+                            p.text(center, Align2::CENTER_CENTER, format!("{}", snap.locked), bold(17.0), TEXT);
+                            p.text(center + Vec2::new(0.0, 17.0), Align2::CENTER_CENTER, ar("مقفول"), reg(9.0), DIM);
+
+                            let bars_w = (chart_rect.width() - 130.0).max(120.0);
+                            let max = snap.attempts_by_day.iter().map(|(_, c)| *c).max().unwrap_or(0).max(1) as f32;
+                            let n = snap.attempts_by_day.len().max(1) as f32;
+                            let bw = (bars_w / n) * 0.5;
+                            let base = chart_rect.bottom() - 16.0;
+                            for (i, (label, count)) in snap.attempts_by_day.iter().enumerate() {
+                                let x = chart_rect.left() + 8.0 + (i as f32 + 0.5) * (bars_w / n);
+                                let h = (*count as f32 / max) * 52.0;
+                                p.rect_filled(
+                                    egui::Rect::from_min_max(
+                                        Pos2::new(x - bw / 2.0, base - h.max(1.5)),
+                                        Pos2::new(x + bw / 2.0, base),
+                                    ),
+                                    CornerRadius::same(3),
+                                    RED.gamma_multiply(if *count > 0 { 0.8 } else { 0.25 }),
+                                );
+                                if *count > 0 {
+                                    p.text(Pos2::new(x, base - h - 8.0), Align2::CENTER_CENTER, format!("{}", count), reg(9.0), TEXT);
+                                }
+                                p.text(Pos2::new(x, base + 9.0), Align2::CENTER_CENTER, label.clone(), reg(8.5), DIM);
+                            }
+                            p.text(
+                                Pos2::new(chart_rect.left() + 8.0, chart_rect.top() + 8.0),
+                                Align2::LEFT_TOP,
+                                ar("محاولات آخر 7 أيام"),
+                                reg(9.5),
+                                DIM,
+                            );
+                        }
+                        ui.add_space(6.0);
+                        egui::Grid::new("stats_grid2").num_columns(2).spacing([6.0, 6.0]).show(ui, |ui| {
+                            tile(ui, &ar("باسورد خاص"), &format!("{}", snap.own_pw), AMBER);
+                            tile(ui, &ar("جروبات"), &format!("{}", snap.groups), VIOLET);
+                            ui.end_row();
+                            tile(ui, &ar("حجم البيانات"), &human_bytes(snap.data_bytes), self.th.a);
+                            tile(ui, &ar("شغال من"), &human_uptime(snap.uptime_secs), GREEN);
                             ui.end_row();
                         });
                         ui.add_space(8.0);
@@ -767,6 +857,388 @@ impl SafeApp {
                             }
                         });
                     }
+                    Dialog::LockPw { idxs, custom, pw1, pw2, master, error } => {
+                        let n = idxs.len();
+                        ui.label(RichText::new(ar("باسورد الفولدر")).font(bold(15.0)).color(TEXT));
+                        ui.add_space(4.0);
+                        let sub = if n > 1 {
+                            format!("{} {}", ar("هتقفل"), ar(&format!("{} فولدر", n)))
+                        } else {
+                            ar("هتقفل الفولدر ده")
+                        };
+                        ui.label(
+                            RichText::new(format!("{} — {}", sub, ar("بالباسورد الرئيسي ولا بباسورد مخصص؟")))
+                                .font(reg(11.5))
+                                .color(DIM),
+                        );
+                        ui.add_space(10.0);
+                        ui.radio_value(custom, false, RichText::new(ar("الباسورد الرئيسي")).font(reg(13.0)).color(TEXT));
+                        ui.radio_value(custom, true, RichText::new(ar("باسورد مخصص للفولدر")).font(reg(13.0)).color(TEXT));
+                        if *custom {
+                            ui.add_space(8.0);
+                            ui.add(egui::TextEdit::singleline(pw1).password(true).desired_width(260.0).hint_text(ar("الباسورد المخصص")).font(reg(14.0)));
+                            ui.add_space(6.0);
+                            ui.add(egui::TextEdit::singleline(pw2).password(true).desired_width(260.0).hint_text(ar("تأكيد الباسورد المخصص")).font(reg(14.0)));
+                            ui.add_space(6.0);
+                            ui.add(egui::TextEdit::singleline(master).password(true).desired_width(260.0).hint_text(ar("باسورد Safe الأساسي (للتصريح)")).font(reg(14.0)));
+                        }
+                        if !error.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(ar(error)).font(reg(12.0)).color(RED));
+                        }
+                        ui.add_space(12.0);
+                        rtl_row(ui, 34.0, |ui| {
+                            if ui
+                                .add(egui::Button::new(RichText::new(ar("اقفل")).font(bold(13.0)).color(Color32::BLACK)).fill(RED.gamma_multiply(0.85)))
+                                .clicked()
+                                || enter(ui)
+                            {
+                                let ids = idxs.clone();
+                                if *custom {
+                                    let (p1, p2, m) = (pw1.clone(), pw2.clone(), master.clone());
+                                    if p1.len() < 4 {
+                                        *error = "الباسورد لازم يكون 4 على الأقل".into();
+                                    } else if p1 != p2 {
+                                        *error = "الباسوردين مش متطابقين".into();
+                                    } else {
+                                        let mut fail: Option<String> = None;
+                                        for i in &ids {
+                                            if let Err(e) = self.set_folder_pw(*i, &p1, &m) {
+                                                fail = Some(e);
+                                                break;
+                                            }
+                                        }
+                                        match fail {
+                                            Some(e) => *error = e,
+                                            None => {
+                                                self.run_lock_ops(&ids);
+                                                close = true;
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    self.run_lock_ops(&ids);
+                                    close = true;
+                                }
+                            }
+                            if ui.button(RichText::new(ar("إلغاء")).font(reg(12.0))).clicked() {
+                                close = true;
+                            }
+                        });
+                    }
+                    Dialog::AllPw { master, error, items } => {
+                        rtl_row(ui, 24.0, |ui| {
+                            ui.label(RichText::new(ar("كل الباسوردات")).font(bold(15.0)).color(TEXT));
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                if ui.button(RichText::new("×").size(12.0).color(DIM)).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(ar("باسوردات الفولدرات والجروبات، مقفولة بالباسورد الأساسي."))
+                                .font(reg(11.0))
+                                .color(DIM),
+                        );
+                        ui.add_space(10.0);
+                        ui.add(egui::TextEdit::singleline(master).password(true).desired_width(260.0).hint_text(ar("باسورد Safe الأساسي")).font(reg(14.0)));
+                        if !error.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(ar(error)).font(reg(12.0)).color(RED));
+                        }
+                        ui.add_space(10.0);
+                        rtl_row(ui, 32.0, |ui| {
+                            if ui
+                                .add(egui::Button::new(RichText::new(ar("اعرض الكل")).font(bold(12.5)).color(Color32::BLACK)).fill(AMBER))
+                                .clicked()
+                                || enter(ui)
+                            {
+                                let m = master.clone();
+                                match self.all_passwords(&m) {
+                                    Ok(v) => {
+                                        *items = v;
+                                        *error = String::new();
+                                    }
+                                    Err(e) => *error = e,
+                                }
+                            }
+                        });
+                        if !items.is_empty() {
+                            ui.add_space(10.0);
+                            let rows = items.clone();
+                            egui::ScrollArea::vertical().id_salt("allpw").max_height(220.0).show(ui, |ui| {
+                                for (kind, name, pw) in rows.iter() {
+                                    rtl_row(ui, 26.0, |ui| {
+                                        if ui
+                                            .add(egui::Button::new(RichText::new(ar("انسخ")).font(reg(10.5)).color(self.th.a)).frame(false))
+                                            .clicked()
+                                        {
+                                            ui.ctx().copy_text(pw.clone());
+                                        }
+                                        ui.label(RichText::new(pw).font(bold(12.0)).color(AMBER));
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(format!(
+                                                    "{}  {}",
+                                                    if kind == "group" { "◆" } else { "▸" },
+                                                    name
+                                                ))
+                                                .font(reg(10.5))
+                                                .color(DIM),
+                                            )
+                                            .truncate(),
+                                        );
+                                    });
+                                }
+                            });
+                        }
+                    }
+                    Dialog::GroupPw { gid, pw1, pw2, master, error } => {
+                        let name = crate::model::group_name(&self.state, gid);
+                        let has = self
+                            .state
+                            .groups
+                            .iter()
+                            .find(|g| &g.id == gid)
+                            .map(|g| g.has_pw)
+                            .unwrap_or(false);
+                        ui.label(RichText::new(ar("باسورد الجروب")).font(bold(15.0)).color(TEXT));
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(ar(&name)).font(reg(12.0)).color(self.th.a));
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(ar("كل فولدرات الجروب بتتفتح بالباسورد ده، والباسورد الأساسي بيفتحه برضه."))
+                                .font(reg(11.0))
+                                .color(DIM),
+                        );
+                        ui.add_space(10.0);
+                        ui.add(egui::TextEdit::singleline(master).password(true).desired_width(260.0).hint_text(ar("باسورد Safe الأساسي")).font(reg(14.0)));
+                        ui.add_space(6.0);
+                        ui.add(egui::TextEdit::singleline(pw1).password(true).desired_width(260.0).hint_text(ar("باسورد الجروب")).font(reg(14.0)));
+                        ui.add_space(6.0);
+                        ui.add(egui::TextEdit::singleline(pw2).password(true).desired_width(260.0).hint_text(ar("تأكيد الباسورد")).font(reg(14.0)));
+                        if !error.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(ar(error)).font(reg(12.0)).color(RED));
+                        }
+                        ui.add_space(12.0);
+                        rtl_row(ui, 34.0, |ui| {
+                            if ui
+                                .add(egui::Button::new(RichText::new(ar("حفظ")).font(bold(13.0)).color(Color32::BLACK)).fill(self.th.a))
+                                .clicked()
+                                || enter(ui)
+                            {
+                                let (g, p1, p2, m) = (gid.clone(), pw1.clone(), pw2.clone(), master.clone());
+                                if p1.len() < 4 {
+                                    *error = "الباسورد لازم يكون 4 على الأقل".into();
+                                } else if p1 != p2 {
+                                    *error = "الباسوردين مش متطابقين".into();
+                                } else {
+                                    match self.set_group_pw(&g, &p1, &m) {
+                                        Ok(()) => {
+                                            self.toast(&ar("اتعمل باسورد للجروب"), GREEN);
+                                            close = true;
+                                        }
+                                        Err(e) => *error = e,
+                                    }
+                                }
+                            }
+                            if has
+                                && ui
+                                    .button(RichText::new(ar("شيل الباسورد")).font(reg(12.0)).color(RED))
+                                    .clicked()
+                            {
+                                let g = gid.clone();
+                                self.clear_group_pw(&g);
+                                self.toast(&ar("اتشال باسورد الجروب"), AMBER);
+                                close = true;
+                            }
+                            if ui.button(RichText::new(ar("إلغاء")).font(reg(12.0))).clicked() {
+                                close = true;
+                            }
+                        });
+                    }
+                    Dialog::KeyFile { master, error, done } => {
+                        rtl_row(ui, 24.0, |ui| {
+                            ui.label(RichText::new(ar("ملف المفتاح")).font(bold(15.0)).color(TEXT));
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                if ui.button(RichText::new("×").size(12.0).color(DIM)).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(ar("ملف واحد يفتح كل حاجة، حتى لو الباسورد اتنسي. اكتب الباسورد الأساسي وأنا أعمله في فولدر SafeData."))
+                                .font(reg(11.0))
+                                .color(DIM),
+                        );
+                        ui.add_space(10.0);
+                        ui.add(egui::TextEdit::singleline(master).password(true).desired_width(260.0).hint_text(ar("باسورد Safe الأساسي")).font(reg(14.0)));
+                        if !error.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(ar(error)).font(reg(12.0)).color(RED));
+                        }
+                        ui.add_space(10.0);
+                        rtl_row(ui, 32.0, |ui| {
+                            if ui
+                                .add(egui::Button::new(RichText::new(ar("اعمل الملف")).font(bold(12.5)).color(Color32::BLACK)).fill(AMBER))
+                                .clicked()
+                                || enter(ui)
+                            {
+                                let m = master.clone();
+                                match self.export_key_file(&m) {
+                                    Ok(p) => {
+                                        *done = Some(p);
+                                        *error = String::new();
+                                        self.toast(&ar("اتعمل ملف المفتاح — احفظه في مكان آمن"), GREEN);
+                                    }
+                                    Err(e) => *error = e,
+                                }
+                            }
+                            if ui.button(RichText::new(ar("إغلاق")).font(reg(12.0))).clicked() {
+                                close = true;
+                            }
+                        });
+                        if let Some(p) = done {
+                            ui.add_space(10.0);
+                            egui::Frame::default()
+                                .fill(CARD)
+                                .corner_radius(CornerRadius::same(9))
+                                .inner_margin(egui::Margin::symmetric(10, 8))
+                                .show(ui, |ui| {
+                                    ui.add(egui::Label::new(RichText::new(p.as_str()).font(reg(11.5)).color(TEXT)).truncate());
+                                    ui.add_space(4.0);
+                                    rtl_row(ui, 24.0, |ui| {
+                                        if ui.button(RichText::new(ar("انسخ المسار")).font(reg(11.0))).clicked() {
+                                            ui.ctx().copy_text(p.clone());
+                                        }
+                                    });
+                                });
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(ar("حطه على فلاشة أو في مكان آمن. اللي معاه الملف ده بيفتح كل حاجة."))
+                                    .font(reg(10.5))
+                                    .color(AMBER),
+                            );
+                        }
+                    }
+                    Dialog::KeyImport { path, pw1, pw2, error, opened } => {
+                        rtl_row(ui, 24.0, |ui| {
+                            ui.label(RichText::new(ar("افتح بملف مفتاح")).font(bold(15.0)).color(TEXT));
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                if ui.button(RichText::new("×").size(12.0).color(DIM)).clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                        ui.add_space(4.0);
+                        if !*opened {
+                            ui.label(
+                                RichText::new(ar("حط مسار ملف المفتاح، أو اسحب الملف نفسه وارميه على البرنامج."))
+                                    .font(reg(11.0))
+                                    .color(DIM),
+                            );
+                            ui.add_space(10.0);
+                            ui.add(
+                                egui::TextEdit::singleline(path)
+                                    .desired_width(300.0)
+                                    .hint_text(ar("مثال: D:\\safe-key.txt"))
+                                    .font(reg(12.5)),
+                            );
+                            if !error.is_empty() {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(ar(error)).font(reg(12.0)).color(RED));
+                            }
+                            ui.add_space(10.0);
+                            rtl_row(ui, 32.0, |ui| {
+                                if ui
+                                    .add(egui::Button::new(RichText::new(ar("افتح كل حاجة")).font(bold(12.5)).color(Color32::BLACK)).fill(AMBER))
+                                    .clicked()
+                                    || enter(ui)
+                                {
+                                    let p = path.clone();
+                                    match self.import_key_file(&p) {
+                                        Ok(()) => {
+                                            *opened = true;
+                                            *error = String::new();
+                                            self.toast(&ar("اتفتح كل حاجة بملف المفتاح"), GREEN);
+                                        }
+                                        Err(e) => *error = e,
+                                    }
+                                }
+                                if ui.button(RichText::new(ar("إلغاء")).font(reg(12.0))).clicked() {
+                                    close = true;
+                                }
+                            });
+                        } else {
+                            ui.label(RichText::new(ar("اتفتح كل حاجة ✓ — تحب تحط باسورد جديد دلوقتي؟")).font(reg(12.0)).color(GREEN));
+                            ui.add_space(8.0);
+                            ui.add(egui::TextEdit::singleline(pw1).password(true).desired_width(260.0).hint_text(ar("الباسورد الجديد")).font(reg(14.0)));
+                            ui.add_space(6.0);
+                            ui.add(egui::TextEdit::singleline(pw2).password(true).desired_width(260.0).hint_text(ar("تأكيد الباسورد")).font(reg(14.0)));
+                            if !error.is_empty() {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(ar(error)).font(reg(12.0)).color(RED));
+                            }
+                            ui.add_space(10.0);
+                            rtl_row(ui, 32.0, |ui| {
+                                if ui
+                                    .add(egui::Button::new(RichText::new(ar("غيّر الباسورد")).font(bold(12.5)).color(Color32::BLACK)).fill(self.th.a))
+                                    .clicked()
+                                    || enter(ui)
+                                {
+                                    let (p1, p2) = (pw1.clone(), pw2.clone());
+                                    if p1.len() < 4 {
+                                        *error = "الباسورد لازم يكون 4 على الأقل".into();
+                                    } else if p1 != p2 {
+                                        *error = "الباسوردين مش متطابقين".into();
+                                    } else {
+                                        match self.set_master_password_open(&p1) {
+                                            Ok(()) => {
+                                                self.toast(&ar("اتغير الباسورد"), GREEN);
+                                                close = true;
+                                            }
+                                            Err(e) => *error = e,
+                                        }
+                                    }
+                                }
+                                if ui.button(RichText::new(ar("بعدين")).font(reg(12.0))).clicked() {
+                                    close = true;
+                                }
+                            });
+                        }
+                    }
+                    Dialog::Contact => {
+                        ui.label(RichText::new("Ahmed Roza").font(bold(19.0)).color(TEXT));
+                        ui.add_space(2.0);
+                        ui.label(RichText::new(ar("صاحب Safe")).font(reg(11.5)).color(DIM));
+                        ui.add_space(12.0);
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("Instagram  @ahmed_roza_").font(bold(13.0)).color(Color32::BLACK))
+                                    .fill(self.th.a)
+                                    .min_size(Vec2::new(230.0, 34.0)),
+                            )
+                            .clicked()
+                        {
+                            crate::win::open_path("https://www.instagram.com/ahmed_roza_/");
+                            self.toast(&ar("فتحت الإنستجرام"), CYAN);
+                        }
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new(ar("أي اقتراح أو رأي في التطبيق، ابعتلي على الإنستجرام."))
+                                .font(reg(11.0))
+                                .color(DIM),
+                        );
+                        ui.add_space(12.0);
+                        rtl_row(ui, 34.0, |ui| {
+                            if ui.button(RichText::new(ar("قفل")).font(reg(12.0))).clicked() || enter(ui) {
+                                close = true;
+                            }
+                        });
+                    }
                     Dialog::Settings => {
                         rtl_row(ui, 24.0, |ui| {
                             ui.label(RichText::new(ar("الإعدادات")).font(bold(15.0)).color(TEXT));
@@ -875,6 +1347,18 @@ impl SafeApp {
                         ui.add_space(6.0);
                         ui.label(RichText::new(ar("التشغيل والحماية")).font(bold(13.0)).color(self.th.a));
                         ui.add_space(4.0);
+                        // note 9: Explorer right-click entry, on by default
+                        let mut ctxm = self.state.ctx_menu;
+                        if ui
+                            .checkbox(&mut ctxm, RichText::new(ar("أضف «فتح بـ Safe» لقائمة كليك يمين في المستكشف")).font(reg(13.0)))
+                            .changed()
+                        {
+                            self.state.ctx_menu = ctxm;
+                            if let Err(e) = crate::win::register_context_menu(ctxm) {
+                                self.toast(&format!("{} {}", ar("مشكلة في قائمة كليك يمين:"), e), RED);
+                            }
+                            self.save();
+                        }
                         let mut autostart = self.state.start_with_windows;
                         if ui.checkbox(&mut autostart, RichText::new(ar("يشتغل مع تشغيل ويندوز")).font(reg(13.0))).changed() {
                             self.state.start_with_windows = autostart;
@@ -925,6 +1409,45 @@ impl SafeApp {
                         ui.add_space(8.0);
 
 
+                        // ---- note 6: the key file ----
+                        ui.label(RichText::new(ar("ملف المفتاح")).font(bold(13.0)).color(self.th.a));
+                        ui.label(
+                            RichText::new(ar("ملف واحد يفتح كل حاجة من غير ما تفتكر الباسورد، وتقدر تغيّر الباسورد بيه."))
+                                .font(reg(10.0))
+                                .color(DIM),
+                        );
+                        rtl_row(ui, 30.0, |ui| {
+                            if ui.button(RichText::new(ar("افتح بملف مفتاح")).font(reg(12.0))).clicked() {
+                                self.dialog = Some(Dialog::KeyImport { path: String::new(), pw1: String::new(), pw2: String::new(), error: String::new(), opened: false });
+                            }
+                            if ui.button(RichText::new(ar("صدّر ملف مفتاح")).font(reg(12.0))).clicked() {
+                                self.dialog = Some(Dialog::KeyFile { master: String::new(), error: String::new(), done: None });
+                            }
+                        });
+                        if auth::has_key_file(&self.auth) {
+                            ui.label(RichText::new(ar("فيه ملف مفتاح متسجل على الجهاز ده ✓")).font(reg(10.5)).color(GREEN));
+                        }
+                        ui.add_space(8.0);
+
+                        // ---- note 23: he can turn the "master or custom?" question off ----
+                        let mut ask = self.state.ask_before_lock;
+                        if ui
+                            .checkbox(&mut ask, RichText::new(ar("يسألني قبل القفل: الباسورد الرئيسي ولا مخصص؟")).font(reg(13.0)))
+                            .changed()
+                        {
+                            self.state.ask_before_lock = ask;
+                            self.save();
+                        }
+                        // ---- note 26: window size ----
+                        rtl_row(ui, 26.0, |ui| {
+                            if ui.button(RichText::new(ar("رجّع الحجم الافتراضي")).font(reg(11.0))).clicked() {
+                                let _ = std::fs::remove_file(model::data_dir().join("window.txt"));
+                                self.toast(&ar("هيفتح 600×820 المرة الجاية"), CYAN);
+                            }
+                            ui.label(RichText::new(ar("النافذة بتفتح على آخر حجم سيبته")).font(reg(11.0)).color(DIM));
+                        });
+                        ui.add_space(8.0);
+
                         if ui.button(RichText::new(ar("تصدير باسوردات الفولدرات")).font(reg(13.0))).clicked() {
                             self.dialog = Some(Dialog::Export { master: String::new(), plain: false, confirm: false, error: String::new(), done: None });
                         }
@@ -943,8 +1466,13 @@ impl SafeApp {
             });
         if let Some(nd) = next_dialog {
             self.dialog = Some(nd);
-        } else if !close && self.dialog.is_none() {
+        } else if close {
+            self.dialog = None;
+        } else if self.dialog.is_none() {
             self.dialog = Some(dialog);
+        }
+        if submit_pw {
+            self.submit_password();
         }
     }
 

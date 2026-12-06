@@ -57,6 +57,14 @@ impl SafeApp {
                 if min.clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                 }
+                // Maximise / restore, like a normal Windows window (note 18).
+                let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                let maxb = ui
+                    .add(egui::Button::new(RichText::new(if maximized { "❐" } else { "□" }).size(12.0).color(DIM)).frame(false))
+                    .on_hover_text(ar(if maximized { "رجّع الحجم" } else { "كبّر النافذة" }));
+                if maxb.clicked() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+                }
 
                 // logo: pulsing shield
                 let (logo_rect, _resp) = ui.allocate_exact_size(Vec2::new(26.0, 26.0), Sense::hover());
@@ -95,6 +103,11 @@ impl SafeApp {
                 if resp.drag_started() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
+                // Double-click the title bar toggles full screen, as in any Windows app.
+                if resp.double_clicked() {
+                    let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+                }
             });
         });
     }
@@ -121,6 +134,19 @@ impl SafeApp {
                     });
                 ui.add_space(6.0);
                 ui.label(RichText::new(ar("لو الباسورد ضاع، الكود ده هو الوحيد اللي يرجعه")).font(reg(11.5)).color(DIM));
+                ui.add_space(10.0);
+                // note 5: one button copies the code, no selecting by hand
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(ar("انسخ الكود")).font(bold(13.0)).color(Color32::BLACK))
+                            .fill(AMBER)
+                            .min_size(Vec2::new(150.0, 32.0)),
+                    )
+                    .clicked()
+                {
+                    ui.ctx().copy_text(code.clone());
+                    self.toast(&ar("الكود اتنسخ"), GREEN);
+                }
                 ui.add_space(14.0);
                 if ui
                     .add(egui::Button::new(RichText::new(ar("حفظته، ابدأ")).font(bold(14.0)).color(Color32::BLACK)).fill(GREEN).min_size(Vec2::new(180.0, 36.0)))
@@ -228,6 +254,13 @@ impl SafeApp {
                     self.stats_at = None;
                     self.dialog = Some(Dialog::Stats);
                 }
+                if ui.button(RichText::new("👤").size(15.0)).on_hover_text(ar("تواصل مع أحمد روزا")).clicked() {
+                    self.dialog = Some(Dialog::Contact);
+                }
+                // note 8: every password in one place, behind the master password.
+                if ui.button(RichText::new("🔑").size(15.0)).on_hover_text(ar("كل الباسوردات في مكان واحد")).clicked() {
+                    self.dialog = Some(Dialog::AllPw { master: String::new(), error: String::new(), items: vec![] });
+                }
             });
         });
         ui.add_space(6.0);
@@ -238,6 +271,7 @@ impl SafeApp {
             let mut lock_g: Option<String> = None;
             let mut unlock_g: Option<String> = None;
             let mut drop_g: Option<String> = None;
+            let mut pw_g: Option<String> = None;
             let mut new_group = false;
             rtl_row(ui, 32.0, |ui| {
                 if ui
@@ -280,6 +314,20 @@ impl SafeApp {
                                 {
                                     lock_g = Some(g.id.clone());
                                 }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(if g.has_pw { "🔑" } else { "🔓" })
+                                                .font(reg(9.5))
+                                                .color(if g.has_pw { AMBER } else { DIM }),
+                                        )
+                                        .frame(false),
+                                    )
+                                    .on_hover_text(if g.has_pw { ar("باسورد الجروب — غيّره أو شيله") } else { ar("حط باسورد للجروب") })
+                                    .clicked()
+                                {
+                                    pw_g = Some(g.id.clone());
+                                }
                                 ui.label(
                                     RichText::new(format!("{}  {}/{}", ar(&g.name), locked, n))
                                         .font(bold(11.0))
@@ -296,6 +344,15 @@ impl SafeApp {
             });
             if new_group {
                 self.dialog = Some(Dialog::GroupNew { name: String::new(), color: "violet".into(), error: String::new() });
+            }
+            if let Some(g) = pw_g {
+                self.dialog = Some(Dialog::GroupPw {
+                    gid: g,
+                    pw1: String::new(),
+                    pw2: String::new(),
+                    master: String::new(),
+                    error: String::new(),
+                });
             }
             if let Some(g) = drop_g {
                 let name = crate::model::group_name(&self.state, &g);
@@ -399,29 +456,84 @@ impl SafeApp {
         );
         ui.add_space(8.0);
 
-        // drop zone
-        let drop_h = 52.0;
+        // drop zone (note 14): a real drop target, not a thin old box
+        let drop_h = 108.0;
         let (drop_rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), drop_h), Sense::hover());
         let hovering = !ctx.input(|i| i.raw.hovered_files.is_empty());
+        let t = self.start_time.elapsed().as_secs_f32();
+        let breathe = 0.5 + 0.5 * (t * 1.4).sin();
+        let edge = if hovering { self.th.a } else { self.th.a.gamma_multiply(0.35 + 0.15 * breathe) };
         let dz = ui.painter();
         dz.rect(
             drop_rect,
-            CornerRadius::same(12),
-            if hovering { self.th.a.gamma_multiply(0.10) } else { Color32::TRANSPARENT },
-            Stroke::new(1.2, if hovering { self.th.a } else { DIM.gamma_multiply(0.5) }),
+            CornerRadius::same(16),
+            if hovering { self.th.a.gamma_multiply(0.10) } else { CARD.gamma_multiply(0.55) },
+            Stroke::NONE,
             egui::StrokeKind::Inside,
         );
+        let dashes = 7.0;
+        let gap = 5.0;
+        let st = Stroke::new(if hovering { 1.8 } else { 1.2 }, edge);
+        let r = drop_rect.shrink(0.5);
+        let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+        for w in corners.windows(2) {
+            dz.add(egui::Shape::dashed_line(&[w[0], w[1]], st, dashes, gap));
+        }
+        let c = drop_rect.center();
         dz.text(
-            drop_rect.center(),
+            Pos2::new(c.x, c.y - 22.0),
             Align2::CENTER_CENTER,
-            ar("اسحب أي فولدر هنا عشان تضيفه"),
-            reg(13.0),
-            if hovering { self.th.a } else { DIM },
+            ar("اسحب الفولدر هنا"),
+            bold(15.0),
+            if hovering { self.th.a } else { TEXT },
         );
+        dz.text(
+            Pos2::new(c.x, c.y + 2.0),
+            Align2::CENTER_CENTER,
+            ar("أو اضغط اختار فولدر — بيتقفل بباسورد على طول"),
+            reg(11.5),
+            DIM,
+        );
+        let browse_rect = egui::Rect::from_center_size(Pos2::new(c.x, c.y + 32.0), Vec2::new(150.0, 28.0));
+        let browse = ui.put(
+            browse_rect,
+            egui::Button::new(RichText::new(ar("اختار فولدر")).font(bold(12.0)).color(Color32::BLACK))
+                .fill(self.th.a)
+                .corner_radius(CornerRadius::same(9)),
+        );
+        if browse.clicked() {
+            if let Some(folder) = crate::win::pick_folder() {
+                match model::add_folder(&mut self.state, &folder) {
+                    Ok(_) => {
+                        self.save();
+                        self.toast(&format!("{} {}", ar("اتضاف:"), folder), GREEN);
+                    }
+                    Err(e) if e == "duplicate" => self.toast(&ar("الفولدر ده موجود أصلاً"), AMBER),
+                    Err(_) => self.toast(&ar("ده مش فولدر صالح"), RED),
+                }
+            }
+        }
         ctx.input(|i| {
             for f in &i.raw.dropped_files {
                 if let Some(p) = &f.path {
                     let s = p.to_string_lossy().to_string();
+                    // note 6: a key file dropped on the window opens everything at once.
+                    if p.is_file() {
+                        match self.import_key_file(&s) {
+                            Ok(()) => {
+                                self.dialog = Some(Dialog::KeyImport {
+                                    path: s.clone(),
+                                    pw1: String::new(),
+                                    pw2: String::new(),
+                                    error: String::new(),
+                                    opened: true,
+                                });
+                                self.toast(&ar("اتفتح كل حاجة بملف المفتاح"), GREEN);
+                            }
+                            Err(_) => self.toast(&ar("الملف ده مش ملف مفتاح Safe"), RED),
+                        }
+                        continue;
+                    }
                     match model::add_folder(&mut self.state, &s) {
                         Ok(_) => {
                             self.save();
@@ -445,6 +557,7 @@ impl SafeApp {
         let mut open_req: Option<usize> = None;
         let mut folder_pw_req: Option<usize> = None;
         let mut reveal_req: Option<usize> = None;
+        let mut copy_req: Option<usize> = None;
         let reveal_now = self.reveal;
         let reveal_text = self.reveal_text.clone();
         egui::ScrollArea::vertical().id_salt("folders").auto_shrink([false, false]).show(ui, |ui| {
@@ -491,47 +604,66 @@ impl SafeApp {
                                         lock_req = Some(i);
                                     }
                                 }
-                                if ui.button(RichText::new("🗑").size(13.0).color(DIM)).on_hover_text(ar("إزالة من القايمة (باسورد)")).clicked() {
-                                    remove_req = Some(i);
+                                // note 8: every per-folder option lives under one "⋯" menu. The card keeps
+                                // only the lock/unlock button plus small marks for the options that are on.
+                                let menu_col = if f.has_own_pw || f.hidden || f.desktop_ini || f.decoy_name.is_some() { self.th.a } else { DIM };
+                                ui.menu_button(RichText::new("...").size(15.0).color(menu_col), |ui| {
+                                    ui.set_min_width(190.0);
+                                    if !f.protected {
+                                        if ui.button(RichText::new(ar("افتح الفولدر")).font(reg(12.5))).clicked() {
+                                            open_req = Some(i);
+                                            ui.close();
+                                        }
+                                    }
+                                    if ui.button(RichText::new(ar("انسخ المسار")).font(reg(12.5))).clicked() {
+                                        copy_req = Some(i);
+                                        ui.close();
+                                    }
+                                    ui.separator();
+                                    if ui.button(RichText::new(ar("باسورد خاص للفولدر")).font(reg(12.5))).clicked() {
+                                        folder_pw_req = Some(i);
+                                        ui.close();
+                                    }
+                                    if f.has_own_pw && ui.button(RichText::new(ar("اعرض الباسورد")).font(reg(12.5))).clicked() {
+                                        reveal_req = Some(i);
+                                        ui.close();
+                                    }
+                                    if !f.protected {
+                                        ui.separator();
+                                        let eye = if f.hidden { ar("مش هيتخبى مع القفل") } else { ar("يتخبى مع القفل") };
+                                        if ui.button(RichText::new(eye).font(reg(12.5))).clicked() {
+                                            toggle_hide = Some(i);
+                                            ui.close();
+                                        }
+                                        let ic = if f.fake_icon { ar("أيقونته العادية") } else { ar("أيقونة مقفولة") };
+                                        if ui.button(RichText::new(ic).font(reg(12.5))).clicked() {
+                                            toggle_icon = Some(i);
+                                            ui.close();
+                                        }
+                                        let nm = if f.fake_name { ar("اسمه الحقيقي") } else { ar("اسم وهمي مع القفل") };
+                                        if ui.button(RichText::new(nm).font(reg(12.5))).clicked() {
+                                            toggle_name = Some(i);
+                                            ui.close();
+                                        }
+                                        ui.separator();
+                                    }
+                                    if ui.button(RichText::new(ar("إزالة من القايمة")).font(reg(12.5)).color(RED)).clicked() {
+                                        remove_req = Some(i);
+                                        ui.close();
+                                    }
+                                });
+                                // state marks stay visible even when the menu is closed
+                                if f.has_own_pw {
+                                    ui.label(RichText::new("🔑").size(11.0).color(AMBER)).on_hover_text(ar("باسورد خاص"));
                                 }
-                                let key_col = if f.has_own_pw { AMBER } else { DIM };
-                                if ui.button(RichText::new("🔑").size(12.0).color(key_col)).on_hover_text(ar("باسورد خاص للفولدر")).clicked() {
-                                    folder_pw_req = Some(i);
+                                if f.hidden {
+                                    ui.label(RichText::new("🙈").size(11.0).color(VIOLET));
                                 }
-                                if f.has_own_pw
-                                    && ui
-                                        .button(RichText::new(ar("اعرض")).size(10.5).color(AMBER))
-                                        .on_hover_text(ar("اعرض باسورد الفولدر (باسورد Safe الأساسي)"))
-                                        .clicked()
-                                {
-                                    reveal_req = Some(i);
+                                if f.desktop_ini {
+                                    ui.label(RichText::new("🖼").size(11.0).color(CYAN));
                                 }
-                                if !f.protected {
-                                    let eye = if f.hidden { "🙈" } else { "👁" };
-                                    if ui.button(RichText::new(eye).size(13.0)).on_hover_text(ar("إخفاء الفولدر مع القفل")).clicked() {
-                                        toggle_hide = Some(i);
-                                    }
-                                    let ic = if f.fake_icon { "🖼" } else { "▢" };
-                                    if ui.button(RichText::new(ic).size(12.0)).on_hover_text(ar("أيقونة مقفولة للفولدر")).clicked() {
-                                        toggle_icon = Some(i);
-                                    }
-                                    let nm = if f.fake_name { "🏷" } else { "▭" };
-                                    if ui.button(RichText::new(nm).size(12.0)).on_hover_text(ar("اسم وهمي مع القفل")).clicked() {
-                                        toggle_name = Some(i);
-                                    }
-                                } else {
-                                    if f.hidden {
-                                        ui.label(RichText::new("🙈").size(12.0).color(VIOLET));
-                                    }
-                                    if f.desktop_ini {
-                                        ui.label(RichText::new("🖼").size(12.0).color(CYAN));
-                                    }
-                                    if f.decoy_name.is_some() {
-                                        ui.label(RichText::new("🏷").size(12.0).color(CYAN));
-                                    }
-                                }
-                                if !f.protected && ui.button(RichText::new("↗").size(13.0).color(DIM)).on_hover_text(ar("فتح الفولدر")).clicked() {
-                                    open_req = Some(i);
+                                if f.decoy_name.is_some() {
+                                    ui.label(RichText::new("🏷").size(11.0).color(CYAN));
                                 }
                             }
 
@@ -578,8 +710,17 @@ impl SafeApp {
             }
         });
 
-        rtl_row(ui, 16.0, |ui| {
-            ui.label(RichText::new("Ahmed Roza · @ahmed_roza_").font(reg(10.0)).color(DIM.gamma_multiply(0.6)));
+        rtl_row(ui, 18.0, |ui| {
+            if ui
+                .add(
+                    egui::Button::new(RichText::new("Ahmed Roza · @ahmed_roza_").font(reg(10.5)).color(DIM.gamma_multiply(0.8)))
+                        .frame(false),
+                )
+                .on_hover_text(ar("تواصل / إنستجرام"))
+                .clicked()
+            {
+                self.dialog = Some(Dialog::Contact);
+            }
         });
 
         if let Some(i) = lock_req {
@@ -612,6 +753,11 @@ impl SafeApp {
             self.save();
             let on = self.state.folders[i].fake_name;
             self.toast(&ar(if on { "هياخد اسم وهمي مع القفل" } else { "هيفضل باسمه" }), AMBER);
+        }
+        if let Some(i) = copy_req {
+            let p = self.state.folders[i].real_path().to_string();
+            ctx.copy_text(p.clone());
+            self.toast(&format!("{} {}", ar("اتنسخ المسار:"), p), CYAN);
         }
         if let Some(i) = reveal_req {
             self.dialog = Some(Dialog::RevealPw { idx: i, master: String::new(), error: String::new() });

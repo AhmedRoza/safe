@@ -25,6 +25,18 @@ fn main() {
         std::process::exit(2);
     }
 
+    // note 9: launched from Explorer's right-click menu ("فتح بـ Safe") for one folder.
+    // Hand the request to the running copy if there is one, otherwise start normally and the
+    // app picks the request up on its first poll.
+    if let Some(pos) = args.iter().position(|a| a == "--unlock") {
+        if let Some(path) = args.get(pos + 1) {
+            safe_core::ui::queue_unlock_request(path);
+            if safe_core::ui::another_instance_running() {
+                std::process::exit(0);
+            }
+        }
+    }
+
     let minimized = args.iter().any(|a| a == "--minimized");
     let shot = args
         .iter()
@@ -42,10 +54,19 @@ fn main() {
     let preset_dialog = std::env::var("SAFE_SHOT_DIALOG").ok();
 
     let mut viewport = eframe::egui::ViewportBuilder::default()
-        .with_inner_size([470.0, 660.0])
-        .with_min_inner_size([420.0, 480.0])
+        // A normal desktop window: big enough for the cards without scrolling, resizable,
+        // and it can go full screen from the title bar like any other program.
+        // note 26: reopen at the size it was left at (falls back to the default 600x820).
+        .with_inner_size(safe_core::ui::load_window_size().unwrap_or([600.0, 820.0]))
+        .with_min_inner_size([460.0, 560.0])
+        .with_resizable(true)
         .with_decorations(false)
         .with_transparent(true)
+        .with_icon(std::sync::Arc::new(eframe::egui::IconData {
+            rgba: safe_core::icons::shield_rgba(64, false),
+            width: 64,
+            height: 64,
+        }))
         .with_title("Safe");
     if minimized && shot.is_none() {
         viewport = viewport.with_visible(true); // hidden after first frame (tray mode)

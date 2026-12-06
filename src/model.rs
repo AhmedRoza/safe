@@ -70,6 +70,16 @@ pub struct Group {
     pub name: String,
     /// Theme key from `theme::THEMES` ("cyan", "violet", ...).
     pub color: String,
+    /// note 22: one shared password for the whole group (hash for the check, sealed copy for the
+    /// "all passwords" screen). Empty = the group uses the master password.
+    #[serde(default)]
+    pub has_pw: bool,
+    #[serde(default)]
+    pub pw_salt: String,
+    #[serde(default)]
+    pub pw_hash: String,
+    #[serde(default)]
+    pub pw_enc: String,
 }
 
 impl FolderEntry {
@@ -142,6 +152,9 @@ pub struct AppState {
     /// Idle auto-lock (idea 4). ON by default - he approved it in v2.2 after rejecting it once.
     #[serde(default = "d_true")]
     pub autolock: bool,
+    /// note 23: ask "master or a custom password?" before locking (he can turn the question off).
+    #[serde(default = "d_true")]
+    pub ask_before_lock: bool,
     /// Idle minutes before the auto-lock fires (1/2/5/10).
     #[serde(default = "d_autolock_min")]
     pub autolock_min: u32,
@@ -162,6 +175,9 @@ pub struct AppState {
     pub lock_ms_total: u64,
     #[serde(default)]
     pub lock_count: u64,
+    /// note 9: "فتح بـ Safe" in Explorer's right-click menu (HKCU, no admin).
+    #[serde(default = "d_true")]
+    pub ctx_menu: bool,
 }
 
 fn d_theme() -> String { "cyan".to_string() }
@@ -178,6 +194,7 @@ impl Default for AppState {
             prelock_ask: true,
             tray_state_icon: true,
             audit_alerts: false,
+            ask_before_lock: true,
             vault_salt: String::new(),
             vault_wrapped: String::new(),
             vault_rec_salt: String::new(),
@@ -193,6 +210,7 @@ impl Default for AppState {
             last_unlock_at: String::new(),
             lock_ms_total: 0,
             lock_count: 0,
+            ctx_menu: true,
         }
     }
 }
@@ -234,7 +252,15 @@ pub fn add_group(st: &mut AppState, name: &str, color: &str) -> Result<String, S
         return Err("فيه جروب بنفس الاسم".into());
     }
     let id = new_group_id();
-    st.groups.push(Group { id: id.clone(), name: name.to_string(), color: color.to_string() });
+    st.groups.push(Group {
+        id: id.clone(),
+        name: name.to_string(),
+        color: color.to_string(),
+        has_pw: false,
+        pw_salt: String::new(),
+        pw_hash: String::new(),
+        pw_enc: String::new(),
+    });
     Ok(id)
 }
 

@@ -2,7 +2,7 @@
 name = "safe"
 # Cargo only accepts three numbers; the user-visible version is 2027.0.0.0
 # (see VERSION in src/lib.rs, resources/version_*.rc, the tag and the README).
-version = "2027.0.0"
+version = "2027.1.0"
 edition = "2021"
 
 [lib]

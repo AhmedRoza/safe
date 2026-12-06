@@ -128,6 +128,15 @@ pub fn open_folder_pw(vault_key: &[u8; KEY], path: &str, blob: &str) -> Option<S
     open(vault_key, &format!("folder:{}", path), blob)
 }
 
+/// Group password (note 22). AAD = group id, so a blob cannot be moved between groups.
+pub fn seal_group_pw(vault_key: &[u8; KEY], gid: &str, pw: &str) -> String {
+    seal(vault_key, &format!("group:{}", gid), pw).unwrap_or_default()
+}
+
+pub fn open_group_pw(vault_key: &[u8; KEY], gid: &str, blob: &str) -> Option<String> {
+    open(vault_key, &format!("group:{}", gid), blob)
+}
+
 // ---------- export / import ----------
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]

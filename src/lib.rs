@@ -2,7 +2,7 @@
 
 /// The one version string. It must equal the git tag, the release title, the README,
 /// the exe VERSIONINFO resource and the in-app label.
-pub const VERSION: &str = "2027.0.0.0";
+pub const VERSION: &str = "2027.1.0.0";
 
 pub mod audit;
 pub mod auth;

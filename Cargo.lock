@@ -2668,7 +2668,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "safe"
-version = "2027.0.0"
+version = "2027.1.0"
 dependencies = [
  "aes-gcm",
  "arabic_reshaper",
